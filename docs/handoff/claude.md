@@ -1,10 +1,207 @@
 # Claude handoff
 Branch: claude/tossit-ui
-Task / bounded subtask: **UI3 follow-up — Codex review UI3-R1 / UI3-R2** (`docs/CODEX_REQUESTS.md` at `5c518c6`)
-Status: **UI3 READY FOR CODEX REVIEW (corrected)** — supersedes `741333a`/`71a81ee` for UI3. UI2 fixes (accepted at
-`5c518c6`) preserved unchanged; their integration tests still pass. Not deployed; `main` not touched.
-Integrated Codex SHA: `5c518c6` (docs only), normal merge.
-Last previously confirmed remote SHA: 71a81eef26c4dd7c5ef08f86cd06812654f4fd3e
+Task / bounded subtask: **V1-R1 / V1-R2 / theme-color follow-up** (Codex review `docs/ui-review/V1_CODEX_REVIEW.md`, `0418c5a`), on top of V3
+Status: **V1 fixes READY FOR CODEX REVIEW**. V3 (`56eaaec`) is unchanged apart from these fixes. Not deployed; `main` not touched.
+Integrated Codex SHA: `0418c5a` (V1 review notes, including core `ac46bd2` scan lifecycle), normal merge `ef05b18`.
+Last previously confirmed remote SHA: 56eaaecf40ecc0e088ddbb0d114c65e53de2735f (V3)
+
+## V1 review fixes — 2026-11-25
+- **R1 — actions clipped at medium widths.**
+  - `ItemsList` now picks the table layout from **its own width** (ResizeObserver), not the viewport: table only when the list is at least `INVENTORY_TABLE_MIN_WIDTH` = 960px (832 columns + 6×12 gaps + 32 padding).
+  - Otherwise it uses stacked rows, which fit any width. Without ResizeObserver it is also stacked.
+  - This also covers narrow containers such as the side-by-side admin panels, which clipped at every width in V1.
+  - The column header and the table outline render only in table layout. Nothing is hidden by overflow.
+- **R2 — details displaced dates.**
+  - `InventoryItemCard` has explicit `layout: 'stacked' | 'table'`.
+  - In table layout every cell has an explicit `gridRow: 1` and its own column: name 1, quantity 2, fridge 3 (kept even when empty), opened 4, remaining/status 5, expiry 6, action 7.
+  - Closure details form one full-width secondary row (`gridRow 2`), followed by the sync row. Quantity/reason, actor/time and status all stay visible. The phone (stacked) layout is unchanged.
+- **theme-color.**
+  - `AppearanceProvider` and the `index.html` pre-paint script now set **every** `meta[name=theme-color]` to the resolved appearance. Before, only the first tag was updated, so an explicit light choice on a dark OS could leave the dark-media tag active.
+  - Unit-tested only (DOM); not observed on a device.
+
+### Evidence and checks
+- **Unit tests:** `npm run test:run` 48 files, **528/528 PASS** (includes Codex's merged scan-lifecycle tests). New tests:
+  - list-width layout at 899, 959, 960 and 1280px, plus no ResizeObserver;
+  - table cell placement for discarded rows with 0, 1 and 2 detail lines, and an empty fridge cell;
+  - theme-color from the provider and from the pre-paint script.
+- **Real-app browser harness** (`docs/ui-review/v1-fixes/`):
+  - **after: 40/40 PASS**, light and dark, at 899, 900, 960, 1024 and 1280px: every action inside its clip and viewport, hit-tested and 44px; discarded dates under their headings;
+  - **before (`0092592`): 10/20**, R1 reproduced at the same coordinates as the review.
+- **Lint:** `npm run lint` 0 errors, 7 existing warnings.
+- **Build:** `npm run build` PASS.
+- **Browser suite:** `E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium npm run test:browser` **5/5 PASS** (22.4s).
+- Earlier V1 checks (320/390/430/1280 overflow, appearance persistence, queue) still pass in the V1/V3 harness runs. No Codex-owned files changed.
+- NOT RUN: real devices, Safari, screen readers.
+
+---
+
+# Previous: V3 (READY for Codex review at 56eaaec)
+
+## V3 — 2026-11-25
+- **Shared management rows** (`src/components/layout/ManagementList.tsx`, new): `ManagementList`, `ManagementRow` and `Tag`. These are flat rows with thin separators, small bordered text tags and compact named actions, matching the inventory rows. They replace the card grids on:
+  - users: `data-user-row`, the `article` name and "עריכה/השבתה — X" are kept, as are the self, deactivated and offline guards;
+  - fridges;
+  - catalog (`ProductManagement`).
+- **AdminPanel**:
+  - flat tabs; no enclosing card;
+  - inventory sub-tabs are text-only (פעילים / עומדים לפוג / פג תוקף ונזרקו / נגמרו; no emoji, no repeated coloured headings);
+  - one `h2` per section; the expired and discarded views are side-by-side sections instead of nested cards;
+  - the access-denied fallback uses MUI buttons (it no longer injects a `<style>` with `grey[300]`).
+- **Catalog form**:
+  - rewritten with MUI fields: native selects keep the roles and labels the tests use; same handlers, validation, permissions and offline lock;
+  - the unscoped global `<style>` block was removed: it re-styled every `label`/`input` and set `* { pointer-events }` while mounted.
+- **Reports**:
+  - one flat summary strip (kg and units still separate);
+  - phone rows via `ManagementRow`, keeping the UI3-R2 sort control and per-product unit averages;
+  - neutral table header;
+  - date button: a normal 44px control (it overflowed at 320px; see evidence);
+  - the date dialog's close button is named "סגירה", 44px;
+  - the dialog's preset panel and info box use tokens (`grey[100]` looked bright in dark mode).
+- **Report rounding:** desktop now uses the same unit-aware rounding as phones (up to 3 decimals for totals, 2 for averages, with units). Before, `toFixed(0)` showed a 1.5-unit average as "2" and `toFixed(1)` showed 0.25 kg as "0.3".
+- **Same-name products in reports:** a department tag is rendered once the report data carries `area`. The API change is requested from Codex as **V3-1** in `docs/CLAUDE_REQUESTS.md`.
+- **Shared `ui/Card`** (Settings, report error): flat, thin border, compact `h2` header; no shadow or large title. NotAuthorized and Register cards are outlined.
+- **PWA controls:**
+  - the queue chips ("ממתינות לשליחה" / "נכשלו") are now 44px outlined (they were 24px);
+  - update and notification controls already use theme buttons (44px from the theme) and tokens.
+- **Responsive borders:** the `border: {md: 1}` shorthand reset the colour to currentColor on desktop (dark outline in light mode, white separator in dark mode). Inventory list, management list and report strip now use explicit `1px solid var(--tossit-line)`.
+
+### Evidence and checks
+- **Screenshots:** `docs/ui-review/v3/`, 56 PNGs (README there): before = V1 `0092592`, after = this checkpoint; light and dark; 390 and 1280.
+- **Emulator harness:** after **4/4 PASS**. Before **2/4**: the reports page overflowed by 12px at 320px (fixed).
+- **Unit tests:** `npm run test:run` 47 files, **499/499 PASS** (V1: 495; +4). New tests:
+  - report rounding and department tag;
+  - date dialog close button;
+  - queue chips at 44px.
+  Existing users, fridges, products, admin, report and PWA tests are unchanged.
+- **Lint:** `npm run lint` 0 errors, 7 existing warnings.
+- **Build:** `npm run build` PASS.
+- **Browser suite:** `E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium npm run test:browser` **5/5 PASS** (21.7s; the container's Chromium differs from the project's Playwright, as before).
+- **NOT RUN:** real devices, screen readers.
+- No Codex-owned files, packages or lockfiles changed.
+
+---
+
+# Previous: V1 (READY for Codex review at 0092592)
+
+## V1 — 2026-11-25
+
+### Appearance (בהיר / כהה / לפי המכשיר)
+- **Theme** (`src/app/theme.tsx`):
+  - semantic `palettes.light|dark` and `createAppTheme(mode)` (MUI palette, flat surfaces, no dark elevation overlay, RTL icon spacing);
+  - `cssVariables(mode)`;
+  - `tokens.colors.*` are now `var(--tossit-*, <light fallback>)`, so existing static `sx`/CSS follows the active appearance;
+  - the `theme` export (light) is kept for imports and tests.
+- **Provider** (`src/features/appearance/`):
+  - `AppearanceProvider` owns the ThemeProvider and sets the `:root` variables, `data-appearance`, `color-scheme` and `theme-color`;
+  - it follows `prefers-color-scheme` live, but only in system mode;
+  - switching only swaps the theme object, so nothing below it remounts (drafts, dialogs, queue and provider lifecycles kept);
+  - `appearancePreference.ts` handles safe read/write of `localStorage['tossit.appearance']`: missing, malformed or blocked storage means system, and choosing system removes the key;
+  - `appearanceContext.ts` holds the hooks.
+- **"נגישות" entry** (`AccessibilityMenu`):
+  - an icon button with `aria-haspopup`/`aria-expanded`, opening a menu of `menuitemradio` items with `aria-checked`;
+  - MUI keyboard navigation, and focus returns to the button;
+  - if the choice could not be saved, the menu says so;
+  - placed in the app bar (every role), and on the login, register and not-authorized screens;
+  - renders nothing outside the provider (isolated tests).
+- **Pre-paint**: an inline script in `index.html` applies the saved appearance before React, so returning dark users get no bright flash. The `theme-color` meta tags are now light/dark.
+- **`src/app/main.tsx`**: only `ThemeProvider theme={theme}` → `AppearanceProvider`. The provider order, the single worker registration and the other providers are unchanged.
+- **Hard-coded colours** moved to tokens in every routed screen:
+  - global/CSS: `index.css` (Vite template dark defaults and OS-only colours removed), `LoadingSkeleton.css`, `responsive.css`;
+  - components: NotificationToast (tinted surface + status border), ProductManagement (including its unscoped global `<style>` rules), ShiftButton, DiscardReport chips, ItemActionModal, DateRangePicker, MultiColumnLayout;
+  - pages: LoginPage (flat card, readable inputs in dark), NotFound, AdminFridgesPage;
+  - OfflineIndicator; UnifiedNavigation (flat surface app bar, no gradients).
+  - Unrouted showcase/demo files were left as they are.
+- **Contrast** (`docs/ui-review/v1/contrast.md`, enforced by `src/app/theme.test.ts`):
+  - all text pairs ≥ 4.5:1, and status stripes, focus and input boundaries ≥ 3:1, in both modes;
+  - the light amber stripe was darkened to `#C46A15`;
+  - a new `control` token (≥ 3:1) is used for input borders.
+
+### Inventory / navigation (approved V0 direction)
+- **`InventoryItemCard`** is now a flat row:
+  - phone: three lines; desktop: table columns shared with a column header;
+  - thin status stripe, and the status always in text with an icon;
+  - remaining time is bold and coloured; exact expiry and opening time are kept;
+  - department tag in the combined view;
+  - pending/failed sync line;
+  - the action keeps "נגמר / נזרק — {name}" (44px).
+- **`ItemsList`**:
+  - urgency groups with text headers and counts when "הכל" is selected; a single status filter shows one plain list (Codex recommendation);
+  - search and fridge on one line; status chips scroll horizontally at a **real 44px** (UI1-R2 kept, no pseudo-element hit area);
+  - flat list with separators; desktop table with a divider-coloured outline.
+- **`Dashboard`**: no enclosing card; flat tabs. `FloatingActionButton variant="responsive"` is a full-width opening bar fixed to the bottom below md (safe-area padding) and the inline header button from md up, as one instance.
+- **`OpenItemForm`**: the footer uses the dialog surface. UI2-R1 busy lock, inline amount error, receipts and retry intent are unchanged.
+- **`OfflineIndicator`** (found during V1 phone checks; this predates V1): at phone width, the offline snackbar (z-index 2000, permanent) covered the dialog close button, the menu and "נגישות". It is now below modals, dismissible ("סגירת ההודעה") and hides after 8 seconds. The offline state stays shown in the list and inside forms.
+- **V0-I1** (Codex review):
+  - the prototype no longer confirms an opening at day precision: "זמן פתיחה" requires an explicit hour and minute and otherwise stays unconfirmed;
+  - "יום בלבד" applies only to expiry evidence;
+  - prototype checks: `node docs/ui-review/v0/capture.cjs` → **30/30 PASS**.
+
+### Evidence and checks (this tree)
+- `npm run test:run`: **47 files, 495/495 PASS** (was 442 after merging Codex's foundation work). New tests:
+  - appearance: 15 (storage, system follow, explicit override, reload, malformed and blocked storage, no-matchMedia, no remount and draft kept, menu semantics and keyboard, pre-paint script);
+  - theme contrast and palette: 48;
+  - ItemsList grouping: 2; responsive opening bar: 2; offline notice: 1.
+- `npm run lint`: 0 errors, 7 existing warnings. Type-check (`tsc -p tsconfig.app.json`) passes.
+- `npm run build`: PASS (`tsc -b` + vite + injectManifest; single `dist/service-worker.js`).
+- `npm run test:browser` with the config's existing `E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium` (the container's Chromium build 1243 vs the project's Playwright 1254, as at V0): **5/5 PASS** (24.3s, exit 0).
+- **Emulator browser harness: 20/20 PASS**, light and dark (`docs/ui-review/v1/README.md`):
+  - login entry; no overflow at 320, 390, 430 and 1280px;
+  - an offline-queued opening survives an appearance switch and an offline reload; the preference persists;
+  - live system following; explicit override; back to system;
+  - dark first paint before the bundle runs.
+- **Screenshots**: 42 PNGs in `docs/ui-review/v1/`. Before = `8a7fdae` (light only); after = light and dark.
+- **NOT RUN**: real iPhone/Android, Safari or installed PWA, VoiceOver/TalkBack, real-device OS dark mode.
+
+### Remaining / dependencies
+- Older admin sub-tabs still use emoji labels (known UI3 item). V3 restyles the admin, catalog and reports screens further.
+- V2 date fields wait for C1; V4 uses C0b/S0a and the new scan lifecycle (`codex/tossit-core` `ac46bd2`, not merged here yet).
+- No Codex-owned files, packages or lockfiles changed.
+
+---
+
+# Previous: V0 (READY for visual review, approved by Alon)
+
+## V0 — 2026-11-25
+- Preview: `docs/ui-review/v0/index.html`. One self-contained file, synthetic data, no network, no dependencies, not routed. How to use it and the full state list: `docs/ui-review/v0/README.md`.
+- Direction:
+  - flat list, thin separators, small radii, restrained green (`#1d6a4e`), colour only for status;
+  - rows grouped urgent first; remaining time plus exact expiry per row; per-row "סגירה";
+  - compact search, fridge and status chips with counts; the opening action sits in a bottom bar on phones and in the toolbar on desktop;
+  - department tags in the admin combined view.
+- Opening, closing and scan states are as listed in the README.
+- Accepted behaviour preserved in the prototype:
+  - UI2-R1 busy dismissal lock;
+  - inline invalid amount;
+  - truthful synced, pending and failed messages;
+  - staff limited to their own department; the shift requirement for opening.
+- Date review uses the C0a `DateScanResult` v1 shapes, with the two published fixtures copied verbatim plus four synthetic ones (ambiguous, manufactured/unknown, unreadable, camera denied).
+  - Nothing is inferred: no year, no midnight, no expiry policy.
+  - "יום בלבד" is an explicit choice. Confirmation is a separate action, and cancel restores the unchanged draft.
+  - Confirmed evidence is display-only and not sent, pending C1.
+- Evidence: `node docs/ui-review/v0/capture.cjs` → **29/29 PASS, exit 0**. 31 PNGs in `docs/ui-review/v0/`, covering 390px phone states, 1280px desktop and 320px samples.
+  - No horizontal overflow at 320, 390, 430 and 1280px across 14 states.
+  - Interactive targets are at least 44px at 390px.
+  - Key interactions are asserted; see the README.
+- Repo checks on this tree (C0a merged):
+  - `npm run test:run`: 42 files, **381/381 PASS**;
+  - `npm run build`: PASS;
+  - `npm run lint`: 0 errors, 7 existing warnings;
+  - `npm run test:browser`, run unmodified: first attempt **5/5 FAILED at launch**. The container's Chromium is build 1243; the project's Playwright expects build 1254. No test assertion ran.
+  - Re-ran with the config's existing `E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium`: **5/5 PASS** (24.8s, exit 0).
+- Ownership:
+  - Codex files untouched: no shared contract, rules, queue, worker, package or lockfile changes.
+  - The capture script uses the project's existing Playwright with the pre-installed Chromium.
+- NOT RUN: real phones, iPhone keyboard and camera, VoiceOver, installed PWA, real OCR or photos.
+- Questions for Alon:
+  1. Is the row density right: 3 lines per row on a phone, remaining time beside the name?
+  2. Should "פתיחת פריט" stay in a bottom bar on phones, or would you prefer a floating button?
+  3. Should the status groups have headers, or just colour stripes?
+  4. Should a scan or manual date be offered on every opening, or only for selected products?
+- Next: V1 starts after visual approval. V2 date fields wait for C0/C1; V4 waits for the C0 + S1 adapter or mock.
+
+---
+
+# Previous: UI3 follow-up (accepted by Codex, deployed 2026-11-15)
 
 ## UI3-R1 (Important) — offline guard on open/linked user forms and the submit handler
 - `src/pages/AdminUsersPage.tsx`:
