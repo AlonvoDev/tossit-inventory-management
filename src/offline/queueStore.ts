@@ -1,5 +1,6 @@
 import type { CloseInventoryItemInput, OpenInventoryItemInput, SyncOperation } from '../domain/contracts';
 import { InventoryError, invalid } from '../domain/errors';
+import { parseDatePolicy, parseEffectiveExpiry, type EffectiveExpiry } from '../domain/datePolicy';
 
 export interface OfflineScope { uid: string; businessId: string }
 export type OfflineIntent =
@@ -14,6 +15,7 @@ export interface StoredOperation extends SyncOperation {
   createdAt: number;
   sequence: number;
   attempts: number;
+  effectiveExpiry?: EffectiveExpiry;
   lease?: { token: string; until: number };
 }
 export interface LegacyReview {
@@ -23,7 +25,7 @@ export interface QueueStore {
   enqueue(scope: OfflineScope, intent: OfflineIntent): Promise<StoredOperation>;
   list(scope: OfflineScope): Promise<StoredOperation[]>;
   claimNext(scope: OfflineScope, token: string, now: number, leaseMs?: number): Promise<StoredOperation | null>;
-  settle(scope: OfflineScope, id: string, token: string, state: 'synced' | 'failed', errorCode?: string): Promise<boolean>;
+  settle(scope: OfflineScope, id: string, token: string, state: 'synced' | 'failed', errorCode?: string, effectiveExpiry?: EffectiveExpiry): Promise<boolean>;
   release(scope: OfflineScope, id: string, token: string, errorCode?: string): Promise<boolean>;
   retry(scope: OfflineScope, id: string): Promise<void>;
   putCache(scope: OfflineScope, name: string, value: unknown): Promise<void>;
@@ -41,6 +43,23 @@ function scopeKey(scope: OfflineScope): string {
   return JSON.stringify([scope.uid, scope.businessId]);
 }
 function keyFor(scope: OfflineScope, id: string) { return JSON.stringify([scopeKey(scope), id]); }
+// Old installed workers query only the two-part scope index. They must never drain a v2
+// opening through their legacy writer, which would silently discard the new date policy.
+function calendarScope(scope: OfflineScope) { scopeKey(scope); return JSON.stringify(['calendar-v2', scope.uid, scope.businessId]); }
+function calendarKey(scope: OfflineScope, id: string) { return JSON.stringify([calendarScope(scope), id]); }
+async function findOperation(table: IDBObjectStore, scope: OfflineScope, id: string): Promise<StoredOperation | undefined> {
+  const [legacy, dated] = await Promise.all([
+    request(table.get(keyFor(scope, id))), request(table.get(calendarKey(scope, id))),
+  ]) as [StoredOperation | undefined, StoredOperation | undefined];
+  if (legacy && dated) invalid('Operation ID exists in incompatible queue namespaces');
+  return legacy ?? dated;
+}
+async function scopedOperations(table: IDBObjectStore, scope: OfflineScope): Promise<StoredOperation[]> {
+  const [legacy, dated] = await Promise.all([
+    request(table.index('scope').getAll(scopeKey(scope))), request(table.index('scope').getAll(calendarScope(scope))),
+  ]) as [StoredOperation[], StoredOperation[]];
+  return [...legacy, ...dated].sort((a, b) => a.sequence - b.sequence);
+}
 /** JSON cache representation handles Firestore Timestamp.toJSON and rejects lossy numeric values. */
 function serialized<T>(value: T): T {
   try {
@@ -66,6 +85,9 @@ function validateIntent(intent: OfflineIntent) {
   const input = intent?.input;
   if (!input || !/^[A-Za-z0-9_-]{8,80}$/.test(input.operationId)) invalid('Invalid offline operation ID');
   if (intent.kind === 'open') {
+    if (intent.input.datePolicy !== undefined) {
+      try { parseDatePolicy(intent.input.datePolicy); } catch { invalid('Invalid queued date policy'); }
+    }
     if (!intent.input.productId || intent.input.productId.includes('/') || !Number.isFinite(intent.input.amount) || intent.input.amount <= 0 || !Number.isSafeInteger(intent.input.openedAtMs) || !intent.catalogFingerprint) invalid('Invalid offline opening payload');
   } else if (intent.kind === 'close') {
     if (!intent.input.itemId || intent.input.itemId.includes('/') || !['finished', 'discarded'].includes(intent.input.action)) invalid('Invalid offline close payload');
@@ -104,10 +126,9 @@ export function createQueueStore(databaseName = 'tossit-offline-v1'): QueueStore
     catch (error) { try { tx.abort(); } catch { /* Already committed or aborted. */ } await completed.catch(() => undefined); throw error; }
   }
   async function leasedChange(scope: OfflineScope, id: string, token: string, apply: (op: StoredOperation) => void): Promise<boolean> {
-    const key = keyFor(scope, id);
     return transaction(operations, 'readwrite', async tx => {
       const table = tx.objectStore(operations);
-      const op = await request(table.get(key)) as StoredOperation | undefined;
+      const op = await findOperation(table, scope, id);
       if (!op || op.state !== 'pending' || op.lease?.token !== token) return false;
       apply(op); delete op.lease; await request(table.put(op)); return true;
     });
@@ -115,14 +136,16 @@ export function createQueueStore(databaseName = 'tossit-offline-v1'): QueueStore
   return {
     async enqueue(scope, original) {
       const owner = { ...scope };
-      const scopeId = scopeKey(owner);
+      scopeKey(owner);
       validateIntent(original);
+      const dated = original.kind === 'open' && original.input.datePolicy !== undefined;
+      const scopeId = dated ? calendarScope(owner) : scopeKey(owner);
       const intent = serialized(original);
       const digest = fingerprint(intent);
-      const key = keyFor(owner, intent.input.operationId);
+      const key = dated ? calendarKey(owner, intent.input.operationId) : keyFor(owner, intent.input.operationId);
       return transaction([operations, 'meta'], 'readwrite', async tx => {
         const table = tx.objectStore(operations);
-        const previous = await request(table.get(key)) as StoredOperation | undefined;
+        const previous = await findOperation(table, owner, intent.input.operationId);
         if (previous) {
           if (previous.fingerprint !== digest) invalid('Operation ID already belongs to another offline intent');
           return previous;
@@ -139,18 +162,15 @@ export function createQueueStore(databaseName = 'tossit-offline-v1'): QueueStore
       });
     },
     async list(scope) {
-      const scopeId = scopeKey(scope);
       return transaction(operations, 'readonly', async tx => {
-        const records = await request(tx.objectStore(operations).index('scope').getAll(scopeId)) as StoredOperation[];
-        return records.sort((a, b) => a.sequence - b.sequence);
+        return scopedOperations(tx.objectStore(operations), scope);
       });
     },
     async claimNext(scope, token, now, leaseMs = 30000) {
-      const scopeId = scopeKey(scope);
       if (!token || !Number.isFinite(now) || !Number.isFinite(leaseMs) || leaseMs <= 0) invalid('Invalid replay lease');
       return transaction(operations, 'readwrite', async tx => {
         const table = tx.objectStore(operations);
-        const records = await request(table.index('scope').getAll(scopeId)) as StoredOperation[];
+        const records = await scopedOperations(table, scope);
         const pending = records.filter(op => op.state === 'pending').sort((a, b) => a.sequence - b.sequence);
         // Preserve operation order: a leased earlier intent blocks later intents.
         const op = pending[0];
@@ -159,17 +179,18 @@ export function createQueueStore(databaseName = 'tossit-offline-v1'): QueueStore
         await request(table.put(op)); return op;
       });
     },
-    settle: (scope, id, token, state, errorCode) => leasedChange(scope, id, token, op => {
+    settle: (scope, id, token, state, errorCode, effectiveExpiry) => leasedChange(scope, id, token, op => {
       op.state = state; if (errorCode) op.errorCode = errorCode; else delete op.errorCode;
+      if (state === 'synced' && effectiveExpiry !== undefined) op.effectiveExpiry = parseEffectiveExpiry(effectiveExpiry);
+      else delete op.effectiveExpiry;
     }),
     release: (scope, id, token, errorCode) => leasedChange(scope, id, token, op => {
       if (errorCode) op.errorCode = errorCode; else delete op.errorCode;
     }),
     async retry(scope, id) {
-      const key = keyFor(scope, id);
       await transaction(operations, 'readwrite', async tx => {
         const table = tx.objectStore(operations);
-        const op = await request(table.get(key)) as StoredOperation | undefined;
+        const op = await findOperation(table, scope, id);
         if (!op) throw new InventoryError('not-found', 'Offline operation not found');
         if (op.state === 'failed') { op.state = 'pending'; delete op.errorCode; delete op.lease; await request(table.put(op)); }
       });

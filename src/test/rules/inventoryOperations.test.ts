@@ -32,6 +32,18 @@ beforeEach(async () => {
   });
 });
 describe('inventory operations against real Firestore rules', () => {
+  it('rejects direct client calendar writes but allows audited closing of server-created v2 records', async () => {
+    const { itemId } = await openInventoryItem(input());
+    const raw = (await getDoc(doc(state.db, 'items', itemId))).data()!;
+    const metadata = { expiryPolicyVersion: 2, datePolicy: { version: 2, usageDays: 1 },
+      openingDate: { year: 2023, month: 11, day: 15 }, lastUsableDate: { year: 2023, month: 11, day: 15 } };
+    await expect(setDoc(doc(state.db, 'items/direct-forged-policy'), { ...raw, ...metadata })).rejects.toMatchObject({ code: 'permission-denied' });
+    await env.withSecurityRulesDisabled(async context => {
+      await setDoc(doc(context.firestore(), 'items/server-policy-record'), { ...raw, ...metadata });
+    });
+    await closeInventoryItem({ operationId: 'close-policy-v2', itemId: 'server-policy-record', action: 'finished' });
+    expect((await getDoc(doc(state.db, 'items/server-policy-record'))).data()).toMatchObject({ finished: true, ...metadata });
+  });
   it('acknowledges catalog-derived kg creation and retries without creating another batch', async () => {
     const first = await openInventoryItem(input());
     expect(first).toEqual({ operationId: 'opening-test-1', itemId: 'opening-test-1', state: 'synced' });

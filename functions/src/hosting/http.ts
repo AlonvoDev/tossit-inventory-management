@@ -1,5 +1,5 @@
 /** Host-neutral Firebase callable wire boundary. Business authorization stays in the services. */
-export const serverCallNames = ['createEmployee', 'updateEmployee', 'deactivateEmployee', 'upsertPushDevice', 'revokePushDevice', 'getPushDeviceStatus'] as const;
+export const serverCallNames = ['createEmployee', 'updateEmployee', 'deactivateEmployee', 'upsertPushDevice', 'revokePushDevice', 'getPushDeviceStatus', 'openDatedInventoryItem'] as const;
 export type ServerCallName = typeof serverCallNames[number];
 export class HostingError extends Error { constructor(public readonly code: string) { super(code); } }
 export interface HostingDependencies {
