@@ -73,6 +73,62 @@ describe('OpenItemForm', () => {
     expect(onItemAdded).toHaveBeenCalled();
   });
 
+  describe('V2: staff-label date draft is presentation-only until C1', () => {
+    const confirmDraft = async () => {
+      await userEvent.click(screen.getByRole('button', { name: /תאריך מתווית צוות/ }));
+      for (const [name, value] of [['יום', '25'], ['חודש', '11'], ['שנה', '2026'], ['ימי שימוש (+N)', '2']]) {
+        fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
+      }
+      await userEvent.click(screen.getByRole('button', { name: 'אישור טיוטה' }));
+      expect(screen.getByRole('button', { name: /טיוטה מאושרת/ })).toBeInTheDocument();
+    };
+
+    it('the opening payload is exactly the existing contract; the notice says the label date was not saved', async () => {
+      as('staff', true);
+      api.openInventoryItem.mockResolvedValue({ operationId: 'x', itemId: 'x', state: 'synced' });
+      render(<OpenItemForm department="kitchen" />);
+      await pick(/עוף/);
+      await confirmDraft();
+      await userEvent.click(submit());
+      await waitFor(() => expect(api.openInventoryItem).toHaveBeenCalledTimes(1));
+      expect(Object.keys(api.openInventoryItem.mock.calls[0][0]).sort()).toEqual(['amount', 'fridgeId', 'openedAtMs', 'operationId', 'productId']);
+      expect(await screen.findByText(/"עוף" נפתח\. תוקף עד .*תאריך התווית לא נשמר עם הפריט \(טיוטה בלבד\)\./)).toBeInTheDocument();
+      // The draft belonged to that opening: it is cleared for the next item.
+      expect(screen.getByRole('button', { name: /תאריך מתווית צוות \(רשות\)/ })).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('pending (offline) receipt: honest pending text plus the not-saved note', async () => {
+      as('staff', true, true);
+      api.openInventoryItem.mockResolvedValue({ operationId: 'x', itemId: 'x', state: 'pending' });
+      render(<OpenItemForm department="kitchen" />);
+      await pick(/עוף/);
+      await confirmDraft();
+      await userEvent.click(submit());
+      expect(await screen.findByText(/ממתין לשליחה לשרת\. הוא עדיין לא נשמר בשרת\. תאריך התווית לא נשמר/)).toBeInTheDocument();
+    });
+
+    it('a failed opening keeps the draft and the form values for the retry', async () => {
+      as('staff', true);
+      api.openInventoryItem.mockRejectedValue(Object.assign(new Error('x'), { code: 'unavailable' }));
+      render(<OpenItemForm department="kitchen" />);
+      await pick(/עוף/);
+      await confirmDraft();
+      await userEvent.click(submit());
+      expect(await screen.findByText(/ניסיון חוזר לא ייצור פריט כפול/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /טיוטה מאושרת/ })).toBeInTheDocument();
+      expect(screen.getByText(/שימוש אחרון:/)).toHaveTextContent('26.11.2026');
+    });
+
+    it('no opening form without a draft mentions the label date', async () => {
+      as('staff', true);
+      api.openInventoryItem.mockResolvedValue({ operationId: 'x', itemId: 'x', state: 'synced' });
+      render(<OpenItemForm department="kitchen" />);
+      await pick(/עוף/);
+      await userEvent.click(submit());
+      expect(await screen.findByText(/"עוף" נפתח/)).not.toHaveTextContent('תאריך התווית');
+    });
+  });
+
   it('rejects fractional units without calling the server', async () => {
     as('staff', true);
     render(<OpenItemForm department="kitchen" />);

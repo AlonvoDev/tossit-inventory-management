@@ -3,6 +3,16 @@
 Requests for Codex-owned files. Claude does not edit these paths. Newest first.
 Entries from the 2026-11-15 UI/UX round supersede all earlier (historical, resolved) sections below.
 
+## Redesign round — from V2 (2026-12-01)
+1. **V2-1: what the opening UI needs from the C1 writer contract** (Codex-owned: `src/domain/contracts.ts`, `src/api/inventoryOperations.ts`, `src/offline/**`, `firestore.rules`). Not blocking; the UI keeps the draft presentation-only until this lands.
+   - The UI now produces a `ReviewedStaffLabelUsage` (C1a `reviewStaffLabelUsage`) in `OpenItemForm`. It is never passed to `openInventoryItem`; a test asserts the payload keys stay `amount, fridgeId, openedAtMs, operationId, productId`.
+   - Please define:
+     - the exact optional field(s) on the versioned opening input (e.g. `staffLabel: { openingDate, usageDays }`, with the derived date recomputed by the trusted writer, never trusted from the client);
+     - the receipt and read-back fields the UI should show: effective expiry, which source won (catalog vs label), and the Jerusalem end-of-day instant;
+     - the error code(s) for an invalid or conflicting label (e.g. label later than the catalog cap);
+     - whether a retry with the same `operationId` and a changed draft is refused, so the UI can say so.
+   - When published, I will wire the draft into the payload, show the effective expiry from the receipt, and drop the "לא נשמר" notice only for receipts that confirm the server stored it.
+
 ## Redesign round — from V3 (2026-11-25)
 **V3-1 resolved in the 2026-12-01 integration checkpoint:** report output includes canonical optional `area`, and the grouping key includes department. Emulator regression covers same-name legacy products, Hebrew areas, separate units and business scope. See `docs/handoff/UI_INTEGRATION_2026-12-01.md`.
 

@@ -22,6 +22,8 @@ import { departmentLabel, normalizeDepartment } from '../app/access';
 import { tokens } from '../app/theme';
 import { errorMessage } from '../features/common/errorMessage';
 import { amountError, Intent, nextIntent, parseAmount, shiftBlocksOpening, unitLabel } from '../features/inventory/openItem';
+import { StaffLabelDateDraft } from './inventory/StaffLabelDateDraft';
+import type { ReviewedStaffLabelUsage } from '../domain/staffLabelUsage';
 
 interface OpenItemFormProps {
   /** Canonical department whose catalog is offered. */
@@ -57,6 +59,9 @@ const OpenItemForm: React.FC<OpenItemFormProps> = ({ department, onItemAdded, di
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ severity: 'success' | 'info'; text: string } | null>(null);
+  // V2: confirmed staff-label review draft. Presentation only — never part of the opening payload until C1.
+  const [labelDraft, setLabelDraft] = useState<ReviewedStaffLabelUsage | null>(null);
+  const [labelDraftKey, setLabelDraftKey] = useState(0);
   const intent = useRef<Intent | null>(null);
   useEffect(() => {
     onBusyChange?.(submitting);
@@ -140,11 +145,15 @@ const OpenItemForm: React.FC<OpenItemFormProps> = ({ department, onItemAdded, di
       });
       intent.current = null;
       const expiry = formatExpiry(current.openedAtMs + product.shelfLifeDays * 24 * 60 * 60 * 1000);
+      // The label draft is not sent (no persistence contract yet); say so instead of implying it was saved.
+      const draftNote = labelDraft ? ' תאריך התווית לא נשמר עם הפריט (טיוטה בלבד).' : '';
       setNotice(
         receipt.state === 'synced'
-          ? { severity: 'success', text: `"${product.name}" נפתח. תוקף עד ${expiry}.` }
-          : { severity: 'info', text: `"${product.name}" נשמר במכשיר וממתין לשליחה לשרת. הוא עדיין לא נשמר בשרת.` },
+          ? { severity: 'success', text: `"${product.name}" נפתח. תוקף עד ${expiry}.${draftNote}` }
+          : { severity: 'info', text: `"${product.name}" נשמר במכשיר וממתין לשליחה לשרת. הוא עדיין לא נשמר בשרת.${draftNote}` },
       );
+      setLabelDraft(null);
+      setLabelDraftKey(k => k + 1);
       setProductId('');
       setFridgeId('');
       setAmountRaw('1');
@@ -246,6 +255,9 @@ const OpenItemForm: React.FC<OpenItemFormProps> = ({ department, onItemAdded, di
             endAdornment: product ? <InputAdornment position="end">{unitLabel(product.type)}</InputAdornment> : undefined,
           }}
         />
+
+        {/* V2: optional staff-label date (review draft only; see StaffLabelDateDraft). */}
+        <StaffLabelDateDraft key={labelDraftKey} disabled={formDisabled} onDraftChange={setLabelDraft} />
       </Box>
 
       {/* Sticky action footer: the submit button and the result stay reachable with the keyboard open. */}

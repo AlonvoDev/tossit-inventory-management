@@ -1,0 +1,38 @@
+PASS  light 320px: "+N" field renders LTR (sign stays in front) — ltr
+PASS  light 320px: invalid input flagged inline (aria-invalid)
+PASS  light 320px: +2 from 25.11.2026 → last usable 26.11.2026 — שימוש אחרון: 26.11.2026 (יום חמישי)
+PASS  light 320px: no horizontal overflow in the opening dialog — 0/0
+PASS  light 320px: draft controls ≥44px
+PASS  light 320px: Enter confirms the draft, opening form not submitted
+PASS  light 390px: "+N" field renders LTR (sign stays in front) — ltr
+PASS  light 390px: invalid input flagged inline (aria-invalid)
+PASS  light 390px: +2 from 25.11.2026 → last usable 26.11.2026 — שימוש אחרון: 26.11.2026 (יום חמישי)
+PASS  light 390px: no horizontal overflow in the opening dialog — 0/0
+PASS  light 390px: draft controls ≥44px
+PASS  light 390px: Enter confirms the draft, opening form not submitted
+PASS  light 1280px: "+N" field renders LTR (sign stays in front) — ltr
+PASS  light 1280px: invalid input flagged inline (aria-invalid)
+PASS  light 1280px: +2 from 25.11.2026 → last usable 26.11.2026 — שימוש אחרון: 26.11.2026 (יום חמישי)
+PASS  light 1280px: no horizontal overflow in the opening dialog — 0/0
+PASS  light 1280px: draft controls ≥44px
+PASS  light 1280px: Enter confirms the draft, opening form not submitted
+PASS  dark 320px: "+N" field renders LTR (sign stays in front) — ltr
+PASS  dark 320px: invalid input flagged inline (aria-invalid)
+PASS  dark 320px: +2 from 25.11.2026 → last usable 26.11.2026 — שימוש אחרון: 26.11.2026 (יום חמישי)
+PASS  dark 320px: no horizontal overflow in the opening dialog — 0/0
+PASS  dark 320px: draft controls ≥44px
+PASS  dark 320px: Enter confirms the draft, opening form not submitted
+PASS  dark 390px: "+N" field renders LTR (sign stays in front) — ltr
+PASS  dark 390px: invalid input flagged inline (aria-invalid)
+PASS  dark 390px: +2 from 25.11.2026 → last usable 26.11.2026 — שימוש אחרון: 26.11.2026 (יום חמישי)
+PASS  dark 390px: no horizontal overflow in the opening dialog — 0/0
+PASS  dark 390px: draft controls ≥44px
+PASS  dark 390px: Enter confirms the draft, opening form not submitted
+PASS  dark 1280px: "+N" field renders LTR (sign stays in front) — ltr
+PASS  dark 1280px: invalid input flagged inline (aria-invalid)
+PASS  dark 1280px: +2 from 25.11.2026 → last usable 26.11.2026 — שימוש אחרון: 26.11.2026 (יום חמישי)
+PASS  dark 1280px: no horizontal overflow in the opening dialog — 0/0
+PASS  dark 1280px: draft controls ≥44px
+PASS  dark 1280px: Enter confirms the draft, opening form not submitted
+PASS  system dark while the dialog is open: draft and calculation kept — dark/2026/שימוש אחרון: 27.11.2026 (יום שישי)
+37/37 checks passed

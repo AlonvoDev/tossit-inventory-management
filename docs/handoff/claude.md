@@ -1,9 +1,51 @@
 # Claude handoff
 Branch: claude/tossit-ui
-Task / bounded subtask: **V1-R1 / V1-R2 / theme-color follow-up** (Codex review `docs/ui-review/V1_CODEX_REVIEW.md`, `0418c5a`), on top of V3
-Status: **V1 fixes READY FOR CODEX REVIEW**. V3 (`56eaaec`) is unchanged apart from these fixes. Not deployed; `main` not touched.
-Integrated Codex SHA: `0418c5a` (V1 review notes, including core `ac46bd2` scan lifecycle), normal merge `ef05b18`.
-Last previously confirmed remote SHA: 56eaaecf40ecc0e088ddbb0d114c65e53de2735f (V3)
+Task / bounded subtask: **V2 — staff-label date review draft (presentation only)** + integration verification of `91e910f`
+Status: **V2 presentation READY FOR CODEX REVIEW**. Persistence and scanning remain unavailable by design. Not deployed; `main` not touched.
+Integrated Codex SHA: `91e910fc89c9c165d103440e2cee6342846532ba` (V1, fixes and V3 accepted; V3-1 report `area`; C1a `staffLabelUsage`). Normal merge, fast-forward; no reset.
+Last previously confirmed remote SHA: c6c3512677fdccabf4ed675de27891e221adc837
+
+## Integration verification — 2026-12-01
+- `91e910f` merged with no uncommitted local changes.
+- `npm run test:run -- --maxWorkers=2`: **566/566 PASS** on the merged tree before V2.
+- `npm run test:rules`: **43/43 PASS**, including Codex's department-identity report regression.
+- **Department tags from real API output:** in the emulator app, the discard report shows the same product ("נענע טרייה") twice, tagged "בר" and "מטבח", in light and dark, phone and desktop (`docs/ui-review/v2/integration-*.png`). V3 harness 4/4 on the merged tree.
+- `DiscardReport` now reads `item.area` directly (the temporary cast is removed; the API type has `area`).
+
+## V2 — staff-label date review draft
+- **Component:** `src/components/inventory/StaffLabelDateDraft.tsx`, mounted in `OpenItemForm` after the fridge field. Validation and formatting helpers are in `src/features/presentation/staffLabelDraft.ts`.
+- **Fields:** opening/preparation date (day, month, year; nothing inferred; a 4-digit year is required); usage days `+N` (integer 1–3650, − / + buttons); calculated last usable date via C1a `calculateLastUsableDate`, with the opening day as day 1. The result is a live `role=status` with the Hebrew weekday.
+- **Validation:** inline after blur or confirm, with `aria-invalid` and `aria-describedby`. Messages cover a missing year, a non-4-digit year, an impossible date, non-numeric input, "+2"-style input, the out-of-range count, and an out-of-range result.
+- **Confirm:** goes through `reviewStaffLabelUsage({confirmed, openingDate, usageDays})`, so the derived date is never caller-supplied. The draft shows a "**לא נשמר**" notice and can be edited or removed.
+- **Keyboard and layout:** Enter in a field confirms and never submits the opening form; Tab order is day → month → year → − → days → +. Controls are at least 44px (fields 48px, steppers 48px). RTL with LTR numerals: the global `input[type=text]{direction:rtl}` rule is overridden for these fields so "+2" renders correctly.
+- **Appearance:** light/dark/system; switching (menu or device) keeps the typed values (no remount).
+- **Opening:**
+  - the payload is unchanged (test-asserted keys);
+  - the success or pending message appends "תאריך התווית לא נשמר עם הפריט (טיוטה בלבד)." and the draft is cleared;
+  - a failed opening keeps the draft.
+- **Scanning:** not offered as working ("סריקת תווית עדיין אינה זמינה; הזנה ידנית בלבד").
+
+### Evidence and checks
+- **Unit tests:** `npm run test:run -- --maxWorkers=2` 50 files, **591/591 PASS**. New:
+  - pure validation and calculation: +1/+2/+3, rollover, invalid inputs;
+  - component: collapse, live result, steppers, inline errors, confirm, edit and remove, Enter not submitting, Tab order, appearance switch keeping values;
+  - `OpenItemForm`: exact payload keys with a draft, synced and pending notices, draft kept on failure, no mention without a draft.
+- **Lint:** `npm run lint` 0 errors, 7 existing warnings.
+- **Build:** `npm run build` PASS.
+- **Browser suite:** `E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium npm run test:browser` **6/6 PASS** (24.0s; includes Codex's new medium-width regression).
+- **Emulator harness:** **37/37 PASS**, light and dark at 320, 390 and 1280px, plus a device dark switch with the dialog open (`docs/ui-review/v2/v2-checks.txt`, 24 PNGs).
+- **NOT RUN:** real devices, Safari, screen readers.
+- No Codex-owned files, payloads, rules, queues, backend, packages or lockfiles changed.
+
+### Waiting for Codex
+- **V2-1** in `docs/CLAUDE_REQUESTS.md`:
+  - the versioned writer contract (field names, trusted recomputation, receipt fields for effective expiry and its source, error codes, retry semantics);
+  - readers, rules, queue fingerprints and replay.
+- V4: a real scan provider. The UI will consume `parseDateScanResult`/`confirmDateCandidate` and the scan lifecycle controller; nothing is wired yet.
+
+---
+
+# Previous: V1 review fixes (accepted at 91e910f)
 
 ## V1 review fixes — 2026-11-25
 - **R1 — actions clipped at medium widths.**
