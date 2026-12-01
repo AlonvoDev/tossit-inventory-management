@@ -109,10 +109,13 @@ describe('StaffLabelDateDraft', () => {
     fill({ יום: '30', חודש: '11', שנה: '2026', 'ימי שימוש (+N)': '3' });
     await userEvent.click(screen.getByRole('button', { name: 'אישור טיוטה' }));
     expect(onDraftChange).toHaveBeenLastCalledWith({
-      source: 'staff-label', confirmed: true,
-      openingDate: { year: 2026, month: 11, day: 30 }, usageDays: 3, lastUsableDate: { year: 2026, month: 12, day: 2 },
+      review: {
+        source: 'staff-label', confirmed: true,
+        openingDate: { year: 2026, month: 11, day: 30 }, usageDays: 3, lastUsableDate: { year: 2026, month: 12, day: 2 },
+      },
+      opening: null, // persistence off: display-only draft
     });
-    expect(screen.getByText(/שימוש אחרון:/)).toHaveTextContent('02.12.2026');
+    expect(screen.getByText(/לפי התווית: שימוש אחרון/)).toHaveTextContent('02.12.2026');
     expect(screen.getByText(/לא נשמר/)).toBeInTheDocument();
     expect(screen.queryByText(/נשמר בהצלחה|נסרק/)).toBeNull();
     expect(screen.getByRole('button', { name: /טיוטה מאושרת/ })).toBeInTheDocument();
@@ -170,5 +173,54 @@ describe('StaffLabelDateDraft', () => {
     expect(field('יום')).toBe(day);
     expect(field('שנה')).toHaveValue('2026');
     expect(within(result()).getByText(/26.11.2026/)).toBeInTheDocument();
+  });
+
+  describe('V2-1 with persistence on', () => {
+    const NOW = Date.UTC(2026, 10, 25, 10, 0);
+    it('repeated DST minute: offers both instants as radios and confirms only after an explicit choice', async () => {
+      const onDraftChange = vi.fn();
+      render(<StaffLabelDateDraft persistence now={() => NOW} onDraftChange={onDraftChange} />);
+      await open();
+      fill({ יום: '25', חודש: '10', שנה: '2026', 'ימי שימוש (+N)': '2' });
+      fireEvent.change(field('שעה'), { target: { value: '01' } });
+      fireEvent.change(field('דקות'), { target: { value: '30' } });
+      const radios = within(screen.getByRole('radiogroup', { name: 'איזו מהשעות' })).getAllByRole('radio');
+      expect(radios).toHaveLength(2);
+      expect(radios.map(r => r.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+      await userEvent.click(screen.getByRole('button', { name: 'אישור התאריך' }));
+      expect(screen.getByText(/התקיימה פעמיים/)).toBeInTheDocument();
+      expect(onDraftChange).not.toHaveBeenCalled();
+      await userEvent.click(radios[1]);
+      await userEvent.click(screen.getByRole('button', { name: 'אישור התאריך' }));
+      const draft = onDraftChange.mock.calls[onDraftChange.mock.calls.length - 1][0];
+      expect(draft.opening.kind).toBe('historical');
+      expect(draft.opening.openedAtMs).toBe(Date.UTC(2026, 9, 24, 23, 30)); // second 01:30 (UTC+2)
+    });
+
+    it('skipped DST minute: explained, cannot be confirmed', async () => {
+      const onDraftChange = vi.fn();
+      render(<StaffLabelDateDraft persistence now={() => NOW} onDraftChange={onDraftChange} />);
+      await open();
+      fill({ יום: '27', חודש: '3', שנה: '2026', 'ימי שימוש (+N)': '2' });
+      fireEvent.change(field('שעה'), { target: { value: '02' } });
+      fireEvent.change(field('דקות'), { target: { value: '30' } });
+      await userEvent.click(screen.getByRole('button', { name: 'אישור התאריך' }));
+      expect(screen.getByText(/לא התקיימה בישראל בתאריך זה/)).toBeInTheDocument();
+      expect(onDraftChange).not.toHaveBeenCalled();
+    });
+
+    it('time fields appear only for an earlier date; persistence off never asks for a time', async () => {
+      const { unmount } = render(<StaffLabelDateDraft persistence now={() => NOW} />);
+      await open();
+      fill({ יום: '25', חודש: '11', שנה: '2026' });
+      expect(screen.queryByRole('textbox', { name: 'שעה' })).toBeNull();
+      fill({ יום: '24' });
+      expect(screen.getByRole('textbox', { name: 'שעה' })).toBeInTheDocument();
+      unmount();
+      render(<StaffLabelDateDraft now={() => NOW} />);
+      await open();
+      fill({ יום: '24', חודש: '11', שנה: '2026' });
+      expect(screen.queryByRole('textbox', { name: 'שעה' })).toBeNull();
+    });
   });
 });

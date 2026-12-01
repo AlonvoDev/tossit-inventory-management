@@ -1,5 +1,6 @@
 import { parseCalendarDate, type CalendarDate } from '../../domain/dateEvidence';
 import { calculateLastUsableDate } from '../../domain/staffLabelUsage';
+import { jerusalemDate, possibleJerusalemInstants, type EffectiveExpiry } from '../../domain/datePolicy';
 
 /** V2 presentation helpers for the staff-label review draft (validation and display only; no persistence). */
 export const USAGE_DAYS_MIN = 1;
@@ -58,3 +59,62 @@ export const weekday = (d: CalendarDate) => {
   date.setUTCFullYear(d.year, d.month - 1, d.day); // calendar carrier only; no local instant
   return new Intl.DateTimeFormat('he-IL', { weekday: 'long', timeZone: 'UTC' }).format(date);
 };
+
+// ---------------------------------------------------------------------------------------------
+// V2-1: resolving the opening instant for a confirmed label date (C1 `possibleJerusalemInstants`).
+// A label dated today is an "opening now": the form's captured instant is used. An earlier date
+// needs an explicit local time; nothing is assumed (no midnight, no current time). A skipped DST
+// minute has no instant; a repeated minute needs an explicit choice.
+// ---------------------------------------------------------------------------------------------
+export type LabelOpening =
+  | { kind: 'today' }
+  | { kind: 'future' }
+  | { kind: 'historical'; status: 'missing-time' | 'invalid-time' | 'skipped' | 'ambiguous'; instants?: number[] }
+  | { kind: 'historical'; status: 'resolved'; openedAtMs: number; instants: number[] };
+
+const dateKey = (d: CalendarDate) => d.year * 10000 + d.month * 100 + d.day;
+
+export function resolveLabelOpening(
+  openingDate: CalendarDate,
+  time: { hour: string; minute: string; choice: number | null },
+  nowMs: number,
+): LabelOpening {
+  const today = jerusalemDate(nowMs);
+  if (dateKey(openingDate) > dateKey(today)) return { kind: 'future' };
+  if (dateKey(openingDate) === dateKey(today)) return { kind: 'today' };
+  if (!time.hour.trim() || !time.minute.trim()) return { kind: 'historical', status: 'missing-time' };
+  if (!digits(time.hour) || !digits(time.minute) || Number(time.hour) > 23 || Number(time.minute) > 59) {
+    return { kind: 'historical', status: 'invalid-time' };
+  }
+  let instants: number[];
+  try {
+    instants = possibleJerusalemInstants(openingDate, Number(time.hour), Number(time.minute));
+  } catch {
+    return { kind: 'historical', status: 'invalid-time' };
+  }
+  if (instants.length === 0) return { kind: 'historical', status: 'skipped' };
+  const pick = instants.length === 1 ? instants[0] : time.choice !== null ? instants[time.choice] : undefined;
+  if (pick === undefined) return { kind: 'historical', status: 'ambiguous', instants };
+  if (pick > nowMs) return { kind: 'future' };
+  return { kind: 'historical', status: 'resolved', openedAtMs: pick, instants };
+}
+
+export const LABEL_OPENING_MESSAGE: Record<'future' | 'missing-time' | 'invalid-time' | 'skipped' | 'ambiguous', string> = {
+  future: 'תאריך הפתיחה אינו יכול להיות בעתיד.',
+  'missing-time': 'לתאריך פתיחה שכבר עבר נדרשת שעת פתיחה. היא לא נקבעת אוטומטית.',
+  'invalid-time': 'יש להזין שעה תקינה (00–23) ודקות (00–59).',
+  skipped: 'השעה הזו לא התקיימה בישראל בתאריך זה (מעבר לשעון קיץ). יש לבחור שעה אחרת.',
+  ambiguous: 'השעה הזו התקיימה פעמיים בתאריך זה (מעבר לשעון חורף). יש לבחור איזו מהן.',
+};
+
+const SOURCE_LABEL: Record<EffectiveExpiry['limitingSource'], string> = {
+  catalog: 'זמן התוקף בקטלוג',
+  'staff-days': 'ימי השימוש בתווית',
+  'manufacturer-expiry': 'תוקף היצרן',
+  'label-expiry': 'התוקף שבתווית',
+};
+export const limitingSourceLabel = (source: EffectiveExpiry['limitingSource']) => SOURCE_LABEL[source];
+
+const clockFmt = new Intl.DateTimeFormat('he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short' });
+/** e.g. "01:30 GMT+3" — distinguishes the two occurrences of a repeated local minute. */
+export const jerusalemClock = (ms: number) => clockFmt.format(ms);

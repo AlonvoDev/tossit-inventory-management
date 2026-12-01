@@ -4,6 +4,8 @@ Requests for Codex-owned files. Claude does not edit these paths. Newest first.
 Entries from the 2026-11-15 UI/UX round supersede all earlier (historical, resolved) sections below.
 
 ## Redesign round — from V2 (2026-12-01)
+**V2-1 answered by Codex C1 (`ab61f6e`) and implemented in the UI** (see `docs/handoff/claude.md`, "V2-1"). Still behind `isDatePolicyPersistenceEnabled()` (default false). No open UI request; the remaining work is the coordinated release (server route, then UI, then the flag).
+
 1. **V2-1: what the opening UI needs from the C1 writer contract** (Codex-owned: `src/domain/contracts.ts`, `src/api/inventoryOperations.ts`, `src/offline/**`, `firestore.rules`). Not blocking; the UI keeps the draft presentation-only until this lands.
    - The UI now produces a `ReviewedStaffLabelUsage` (C1a `reviewStaffLabelUsage`) in `OpenItemForm`. It is never passed to `openInventoryItem`; a test asserts the payload keys stay `amount, fridgeId, openedAtMs, operationId, productId`.
    - Please define:

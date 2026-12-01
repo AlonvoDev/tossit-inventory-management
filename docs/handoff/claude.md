@@ -1,9 +1,54 @@
 # Claude handoff
 Branch: claude/tossit-ui
-Task / bounded subtask: **V2 — staff-label date review draft (presentation only)** + integration verification of `91e910f`
-Status: **V2 presentation READY FOR CODEX REVIEW**. Persistence and scanning remain unavailable by design. Not deployed; `main` not touched.
-Integrated Codex SHA: `91e910fc89c9c165d103440e2cee6342846532ba` (V1, fixes and V3 accepted; V3-1 report `area`; C1a `staffLabelUsage`). Normal merge, fast-forward; no reset.
-Last previously confirmed remote SHA: c6c3512677fdccabf4ed675de27891e221adc837
+Task / bounded subtask: **V2-1 — staff-label date persisted through C1 `datePolicy`** (opt-in; production activation disabled)
+Status: **V2-1 READY FOR CODEX REVIEW**. `VITE_DATE_POLICY_V2_ENABLED` stays false; not deployed; `main` not touched.
+Integrated Codex SHA: `ab61f6e3160de442e8c3dc63d607e8d3f31114ac` (C1 writer, receipts, queue, rules), normal merge `a81a7ca`; no reset.
+Last previously confirmed remote SHA: a66ab7743593ee30387c575aee6be2e4c230fa68 (V2)
+
+## V2-1 — 2026-12-01 (per `docs/DATE_PERSISTENCE_V2.md`)
+- **Flag:** `OpenItemForm` reads `isDatePolicyPersistenceEnabled()`.
+  - **Off (default):** behaviour is exactly the accepted V2: display-only draft, "לא נשמר" notice, no `datePolicy`, no time fields.
+  - **On:** a confirmed label sends `datePolicy: { version: 2, usageDays }` through the existing `openInventoryItem`.
+- **Opening instant** (`resolveLabelOpening`, `src/features/presentation/staffLabelDraft.ts`):
+  - a label dated today in Jerusalem is an "opening now" and uses the form's captured instant. It is re-checked at submit; if midnight has passed, the user must update it;
+  - a future date is refused;
+  - an earlier date needs an explicit hour and minute, resolved with C1 `possibleJerusalemInstants`:
+    - 0 matches (skipped DST minute): explained, cannot confirm;
+    - 2 matches (repeated minute): both are offered as radios with their UTC offset; nothing is preselected;
+    - an earlier date without a time stays an unresolved draft and is **not sent**. No midnight or current-time assumption.
+- **Immutable retries:** the intent key is `[product, fridge, amount, department, datePolicyKey(policy), chosen instant]`. A retry resends the identical input under the same operation ID (test: the payload is equal even after the clock moves). Editing the label is a deliberate new intent with a new ID.
+- **Receipts:**
+  - **synced:** only the server's `effectiveExpiry`, e.g. "לשימוש עד סוף DD.MM.YYYY (נקבע בשרת לפי {ימי השימוש בתווית | זמן התוקף בקטלוג | …})";
+  - **pending:** "נשמר במכשיר… עדיין לא נשמר בשרת… לפי חישוב המכשיר: לשימוש עד סוף X; התוקף הסופי ייקבע בשרת". This is a local `calculateDateExpiry` preview, never presented as confirmation;
+  - **`invalid-input`** on a dated opening: "השרת דחה את תאריך התווית או את הפתיחה. הפריט לא נשמר." `catalog-changed` keeps its existing message.
+- **Catalog cap:** before submitting, the draft shows "הקטלוג מגביל ל־N ימים: לפי חישוב, לשימוש עד סוף X" whenever the label exceeds the catalog. The receipt names the actual limiting source.
+- **List:** items with `lastUsableDate` show the inclusive "סוף DD.MM". The exclusive `expiryTime` is not labelled as the expiry date, but it still drives the remaining time and status.
+- **No changes** to Codex-owned payload or contract types, rules, queue, backend, packages or lockfiles. `.env.example` keeps the flag false.
+
+### Evidence and checks
+- **Unit tests:** `npm run test:run -- --maxWorkers=2` 52 files, **637/637 PASS**. New tests:
+  - resolver: today, future, missing or invalid time, explicit instant, skipped and repeated DST (2026-03-27 02:30; 2026-10-25 01:30);
+  - component: DST radios, skipped minute, time fields only for earlier dates and only with persistence on;
+  - form (flag on): exact v2 payload, synced and pending messages, catalog cap, immutable retry and new intent on change, unresolved earlier date not sent, explicit historical instant, future refused, server rejection;
+  - list: inclusive day.
+- **Lint:** `npm run lint` 0 errors, 7 existing warnings.
+- **Build:** `npm run build` PASS (including `tsc -b` over tests).
+- **Rules/API suite:** `npm run test:rules` **44/44 PASS**.
+- **Browser suite:** `E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium npm run test:browser` **6/6 PASS** (25.0s).
+- **Real-app harness:**
+  - flag on: **16/16 PASS**, light and dark, through the real dated callable host and emulators — today synced plus the Firestore v2 record, the list "סוף", an earlier date with and without a time, offline pending, then a single replay;
+  - flag off: **37/37 PASS** (V2 unchanged).
+  - Evidence: `docs/ui-review/v2-1/`.
+- **NOT RUN:** real devices, Safari, screen readers, the production Neon host, real OCR.
+
+### Remaining (Codex / release)
+- Coordinated release per C1: deploy the server route, then this UI and reader, then set `VITE_DATE_POLICY_V2_ENABLED=true`. Not authorized here.
+- `manufacturerExpiry` and `labelExpiry` caps are supported by C1 but not yet exposed in the form. They are expected with V4 scanning (packaging) or a later manual field.
+- V4: a real scan provider (`parseDateScanResult`, `confirmDateCandidate` and the scan lifecycle are ready on the Codex side).
+
+---
+
+# Previous: V2 (presentation draft, a66ab77)
 
 ## Integration verification — 2026-12-01
 - `91e910f` merged with no uncommitted local changes.

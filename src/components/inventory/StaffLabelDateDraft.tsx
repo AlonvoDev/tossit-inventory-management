@@ -1,27 +1,40 @@
 import React, { useId, useMemo, useState } from 'react';
 import { Alert, Box, Button, IconButton, TextField, Typography } from '@mui/material';
 import { Add as AddIcon, Remove as RemoveIcon, ExpandMore as ExpandIcon, ExpandLess as CollapseIcon } from '@mui/icons-material';
-import { reviewStaffLabelUsage, type ReviewedStaffLabelUsage } from '../../domain/staffLabelUsage';
+import { calculateLastUsableDate, reviewStaffLabelUsage, type ReviewedStaffLabelUsage } from '../../domain/staffLabelUsage';
 import {
   digits,
   evaluateStaffLabelFields,
   formatCalendarDate,
   USAGE_DAYS_MAX,
   USAGE_DAYS_MIN,
+  jerusalemClock,
+  LABEL_OPENING_MESSAGE,
+  resolveLabelOpening,
   weekday,
   type StaffLabelFields as Fields,
 } from '../../features/presentation/staffLabelDraft';
 import { tokens } from '../../app/theme';
 
 /**
- * V2 — staff-label date review draft (presentation only).
+ * V2 — staff-label date review.
  *
  * The label's handwritten date is the opening/preparation day; "+N" counts that day as day 1, so the
  * last usable day is opening + N − 1 (C1a `calculateLastUsableDate`). Confirming builds a
- * `ReviewedStaffLabelUsage` through `reviewStaffLabelUsage` — a DRAFT only. It is never added to the
- * opening payload, the offline queue or Firestore until Codex publishes the versioned writer
- * contract (C1). Real label scanning is not wired. Nothing here claims to be saved or scanned.
+ * `ReviewedStaffLabelUsage` through `reviewStaffLabelUsage`.
+ *
+ * `persistence` (C1 `isDatePolicyPersistenceEnabled()`, default false): when off, the confirmed draft
+ * is display-only and says so. When on (V2-1), the opening form sends `datePolicy` and the server
+ * decides the final expiry; an earlier label date then needs an explicit opening time, resolved with
+ * `possibleJerusalemInstants` (no midnight/current-time assumption; DST skips/repeats need a choice).
+ * Real label scanning is not wired. Nothing here claims a server-confirmed date.
  */
+
+export interface LabelDraft {
+  review: ReviewedStaffLabelUsage;
+  /** null when persistence is off (display-only draft). */
+  opening: { kind: 'today' } | { kind: 'historical'; openedAtMs: number } | null;
+}
 
 const Ltr: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <Box component="span" dir="ltr" sx={{ unicodeBidi: 'isolate', whiteSpace: 'nowrap' }}>
@@ -34,19 +47,36 @@ const FIELD = { '& .MuiInputBase-root': { minHeight: 48 }, '& input': { directio
 
 export interface StaffLabelDateDraftProps {
   disabled?: boolean;
-  /** Reports the confirmed draft (or null). Presentation state only — not an inventory input. */
-  onDraftChange?: (draft: ReviewedStaffLabelUsage | null) => void;
+  /** Reports the confirmed draft (or null). */
+  onDraftChange?: (draft: LabelDraft | null) => void;
+  /** C1 flag: the confirmed draft is sent with the opening (V2-1). Default false = display-only. */
+  persistence?: boolean;
+  /** Catalog shelf life of the selected product: the server never exceeds it. */
+  catalogDays?: number;
+  /** Injectable clock (tests). */
+  now?: () => number;
 }
 
-export const StaffLabelDateDraft: React.FC<StaffLabelDateDraftProps> = ({ disabled = false, onDraftChange }) => {
+export const StaffLabelDateDraft: React.FC<StaffLabelDateDraftProps> = ({ disabled = false, onDraftChange, persistence = false, catalogDays, now = Date.now }) => {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [fields, setFields] = useState<Fields>({ day: '', month: '', year: '', usageDays: '' });
   const [touched, setTouched] = useState<Partial<Record<keyof Fields, boolean>>>({});
   const [attempted, setAttempted] = useState(false);
-  const [draft, setDraft] = useState<ReviewedStaffLabelUsage | null>(null);
+  const [draft, setDraft] = useState<LabelDraft | null>(null);
+  const [time, setTime] = useState<{ hour: string; minute: string; choice: number | null }>({ hour: '', minute: '', choice: null });
+  const [timeTouched, setTimeTouched] = useState(false);
 
   const evaluation = useMemo(() => evaluateStaffLabelFields(fields), [fields]);
+  const opening = persistence && evaluation.openingDate ? resolveLabelOpening(evaluation.openingDate, time, now()) : null;
+  const openingProblem =
+    !opening ? null
+    : opening.kind === 'future' ? LABEL_OPENING_MESSAGE.future
+    : opening.kind === 'historical' && opening.status !== 'resolved' ? LABEL_OPENING_MESSAGE[opening.status]
+    : null;
+  const showOpeningProblem = !!openingProblem && (attempted || timeTouched || opening?.kind === 'future');
+  const capped = catalogDays !== undefined && evaluation.usageDays !== undefined && evaluation.usageDays > catalogDays && evaluation.openingDate
+    ? calculateLastUsableDate(evaluation.openingDate, catalogDays) : null;
   const dateTouched = attempted || (touched.day && touched.month && touched.year);
   const showDateError = !!evaluation.errors.date && dateTouched;
   const showUsageError = !!evaluation.errors.usageDays && (attempted || touched.usageDays);
@@ -55,7 +85,7 @@ export const StaffLabelDateDraft: React.FC<StaffLabelDateDraftProps> = ({ disabl
     setFields(prev => ({ ...prev, [key]: event.target.value }));
   const blur = (key: keyof Fields) => () => setTouched(prev => ({ ...prev, [key]: true }));
 
-  const setDraftAndReport = (next: ReviewedStaffLabelUsage | null) => {
+  const setDraftAndReport = (next: LabelDraft | null) => {
     setDraft(next);
     onDraftChange?.(next);
   };
@@ -64,8 +94,15 @@ export const StaffLabelDateDraft: React.FC<StaffLabelDateDraftProps> = ({ disabl
     setAttempted(true);
     const { openingDate, usageDays, lastUsableDate } = evaluation;
     if (!openingDate || usageDays === undefined || !lastUsableDate) return;
+    if (persistence && (!opening || openingProblem)) return; // unresolved: stays an editable draft
     // The derived date is recomputed by the C1a helper from the reviewed inputs, never passed in.
-    setDraftAndReport(reviewStaffLabelUsage({ confirmed: true, openingDate, usageDays }));
+    const review = reviewStaffLabelUsage({ confirmed: true, openingDate, usageDays });
+    setDraftAndReport({
+      review,
+      opening: !persistence || !opening ? null
+        : opening.kind === 'historical' && opening.status === 'resolved' ? { kind: 'historical', openedAtMs: opening.openedAtMs }
+        : { kind: 'today' },
+    });
   };
 
   const step = (delta: number) => {
@@ -118,16 +155,30 @@ export const StaffLabelDateDraft: React.FC<StaffLabelDateDraftProps> = ({ disabl
                 sx={{ border: 1, borderColor: 'primary.main', bgcolor: tokens.colors.primaryTint, borderRadius: 2, px: 1.5, py: 1 }}
               >
                 <Typography sx={{ fontWeight: 700 }}>
-                  שימוש אחרון: <Ltr>{formatCalendarDate(draft.lastUsableDate)}</Ltr> ({weekday(draft.lastUsableDate)})
+                  לפי התווית: שימוש אחרון <Ltr>{formatCalendarDate(draft.review.lastUsableDate)}</Ltr> ({weekday(draft.review.lastUsableDate)})
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  נפתח/הוכן <Ltr>{formatCalendarDate(draft.openingDate)}</Ltr> · {draft.usageDays} {draft.usageDays === 1 ? 'יום' : 'ימים'} כולל יום הפתיחה
+                  נפתח/הוכן <Ltr>{formatCalendarDate(draft.review.openingDate)}</Ltr>
+                  {draft.opening?.kind === 'historical' && <> בשעה <Ltr>{jerusalemClock(draft.opening.openedAtMs)}</Ltr></>}
+                  {' · '}{draft.review.usageDays} {draft.review.usageDays === 1 ? 'יום' : 'ימים'} כולל יום הפתיחה
                 </Typography>
+                {catalogDays !== undefined && draft.review.usageDays > catalogDays && (
+                  <Typography variant="body2" sx={{ mt: 0.5 }}>
+                    הקטלוג מגביל ל־{catalogDays} {catalogDays === 1 ? 'יום' : 'ימים'}: לפי חישוב, לשימוש עד סוף{' '}
+                    <Ltr>{formatCalendarDate(calculateLastUsableDate(draft.review.openingDate, catalogDays))}</Ltr>.
+                  </Typography>
+                )}
               </Box>
-              <Alert severity="info">
-                טיוטה בלבד: התאריך מהתווית <strong>לא נשמר</strong> עם הפריט. התוקף נקבע כרגע לפי הקטלוג. שמירת תאריכי תוויות תופעל
-                אחרי עדכון השרת.
-              </Alert>
+              {persistence ? (
+                <Alert severity="info">
+                  התאריך יישלח יחד עם פתיחת הפריט. <strong>התוקף הסופי נקבע בשרת</strong> (לא יאוחר מהקטלוג) ויוצג רק לאחר אישורו.
+                </Alert>
+              ) : (
+                <Alert severity="info">
+                  טיוטה בלבד: התאריך מהתווית <strong>לא נשמר</strong> עם הפריט. התוקף נקבע כרגע לפי הקטלוג. שמירת תאריכי תוויות תופעל
+                  אחרי עדכון השרת.
+                </Alert>
+              )}
               <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
                 <Button type="button" variant="outlined" onClick={() => setDraftAndReport(null)} disabled={disabled}>
                   עריכה
@@ -140,7 +191,9 @@ export const StaffLabelDateDraft: React.FC<StaffLabelDateDraftProps> = ({ disabl
                   onClick={() => {
                     setDraftAndReport(null);
                     setFields({ day: '', month: '', year: '', usageDays: '' });
+                    setTime({ hour: '', minute: '', choice: null });
                     setTouched({});
+                    setTimeTouched(false);
                     setAttempted(false);
                   }}
                 >
@@ -177,6 +230,51 @@ export const StaffLabelDateDraft: React.FC<StaffLabelDateDraftProps> = ({ disabl
               {showDateError && (
                 <Typography id={dateErrorId} role="alert" variant="body2" color="error" sx={{ mt: -0.75 }}>
                   {evaluation.errors.date}
+                </Typography>
+              )}
+
+              {persistence && opening?.kind === 'historical' && (
+                <Box role="group" aria-label="שעת פתיחה" sx={{ display: 'grid', gap: 1 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                    שעת הפתיחה בתאריך זה (חובה לתאריך שכבר עבר)
+                  </Typography>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, maxWidth: 260 }}>
+                    {([['hour', 'שעה'], ['minute', 'דקות']] as const).map(([key, label]) => (
+                      <TextField
+                        key={key}
+                        label={label}
+                        value={time[key]}
+                        onChange={e => setTime(prev => ({ ...prev, [key]: e.target.value, choice: null }))}
+                        onBlur={() => setTimeTouched(true)}
+                        disabled={disabled}
+                        error={showOpeningProblem}
+                        inputProps={{ inputMode: 'numeric', maxLength: 2, dir: 'ltr', 'aria-invalid': showOpeningProblem }}
+                        sx={FIELD}
+                      />
+                    ))}
+                  </Box>
+                  {opening.instants && opening.instants.length === 2 && (
+                    <Box role="radiogroup" aria-label="איזו מהשעות" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                      {opening.instants.map((at, i) => (
+                        <Button
+                          key={at}
+                          type="button"
+                          role="radio"
+                          aria-checked={time.choice === i}
+                          variant={time.choice === i ? 'contained' : 'outlined'}
+                          onClick={() => setTime(prev => ({ ...prev, choice: i }))}
+                          disabled={disabled}
+                        >
+                          <Ltr>{jerusalemClock(at)}</Ltr>
+                        </Button>
+                      ))}
+                    </Box>
+                  )}
+                </Box>
+              )}
+              {showOpeningProblem && (
+                <Typography role="alert" variant="body2" color="error">
+                  {openingProblem}
                 </Typography>
               )}
 
@@ -218,9 +316,16 @@ export const StaffLabelDateDraft: React.FC<StaffLabelDateDraftProps> = ({ disabl
                 sx={{ borderInlineStart: 3, borderColor: evaluation.lastUsableDate ? 'primary.main' : 'divider', px: 1.5, py: 0.5 }}
               >
                 {evaluation.lastUsableDate ? (
-                  <Typography sx={{ fontWeight: 700 }}>
-                    שימוש אחרון: <Ltr>{formatCalendarDate(evaluation.lastUsableDate)}</Ltr> ({weekday(evaluation.lastUsableDate)})
-                  </Typography>
+                  <>
+                    <Typography sx={{ fontWeight: 700 }}>
+                      שימוש אחרון: <Ltr>{formatCalendarDate(evaluation.lastUsableDate)}</Ltr> ({weekday(evaluation.lastUsableDate)})
+                    </Typography>
+                    {capped && (
+                      <Typography variant="body2">
+                        הקטלוג מגביל ל־{catalogDays} ימים: לפי חישוב, לשימוש עד סוף <Ltr>{formatCalendarDate(capped)}</Ltr>.
+                      </Typography>
+                    )}
+                  </>
                 ) : evaluation.errors.result ? (
                   <Typography role="alert" color="error">{evaluation.errors.result}</Typography>
                 ) : (
@@ -232,7 +337,7 @@ export const StaffLabelDateDraft: React.FC<StaffLabelDateDraftProps> = ({ disabl
 
               <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
                 <Button type="button" variant="outlined" onClick={confirm} disabled={disabled}>
-                  אישור טיוטה
+                  {persistence ? 'אישור התאריך' : 'אישור טיוטה'}
                 </Button>
                 <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 200px' }}>
                   סריקת תווית עדיין אינה זמינה; הזנה ידנית בלבד.

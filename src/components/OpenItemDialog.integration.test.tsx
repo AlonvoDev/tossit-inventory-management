@@ -16,7 +16,7 @@ vi.mock('../context/AuthContext', () => ({
 }));
 vi.mock('../api/productsAPI', () => ({ getBusinessProducts: api.products }));
 vi.mock('../api/fridgesAPI', () => ({ getBusinessFridges: api.fridges }));
-vi.mock('../api/inventoryOperations', () => ({ openInventoryItem: api.open }));
+vi.mock('../api/inventoryOperations', () => ({ openInventoryItem: api.open, isDatePolicyPersistenceEnabled: () => false }));
 
 import FloatingActionButton from './FloatingActionButton';
 

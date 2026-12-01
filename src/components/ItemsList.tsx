@@ -284,7 +284,9 @@ const ItemsList: React.FC<ItemsListProps> = ({
         name={item.productName}
         status={status}
         quantity={formatQuantity(item.amount, item.type)}
-        expiry={formatDateTime(item.expiryTime.toMillis())}
+        // V2-1: calendar-policy items show the inclusive last usable day; their expiryTime is the exclusive
+        // next-midnight boundary and must not be labelled as the expiry date. Remaining time still uses expiryTime.
+        expiry={item.lastUsableDate ? `סוף ${String(item.lastUsableDate.day).padStart(2, '0')}.${String(item.lastUsableDate.month).padStart(2, '0')}` : formatDateTime(item.expiryTime.toMillis())}
         expiryRelative={closed ? undefined : relativeExpiry(item.expiryTime.toMillis(), nowMs)}
         opened={formatDateTime(item.openingTime.toMillis())}
         fridgeName={item.fridgeId ? fridgeMap[item.fridgeId] : undefined}
