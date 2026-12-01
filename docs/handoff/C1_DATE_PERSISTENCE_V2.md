@@ -1,6 +1,8 @@
 # C1 — date persistence v2 handoff
 
-Branch: codex/tossit-date-persistence-v2. Base: integrated UI/core 91e910fc89c9c165d103440e2cee6342846532ba. Status: implementation complete, opt-in disabled, publishing for integrated CI/review. No main merge, deployment, credentials, billing, dependencies or lockfile changes. Claude's relayed V2 a66ab77 is not merged into this checkpoint.
+**Ready for Claude integration:** PR7 source 46fb07beeb0044eb0d1221bb4901a91c8fd47cda passed all four CI jobs in run46624089018 (build-and-unit, browser, firebase-emulators including native Node22 worker, neon-host). Merged normally into core at 8c9939ea7cd23374a33a2ef93935c28131f108b5. The local merged application tree matches that tested source exactly. This subsequent documentation update does not change the application. Claude should merge the published full core checkpoint and follow DATE_PERSISTENCE_V2.md; do not enable production or replace unknown historical label times with a guessed instant.
+
+Branch: codex/tossit-date-persistence-v2. Base: integrated UI/core 91e910fc89c9c165d103440e2cee6342846532ba. Status: DONE and merged into codex/tossit-core, opt-in disabled. No main merge, deployment, credentials, billing, dependencies or lockfile changes. Claude's relayed V2 a66ab77 is not merged into this checkpoint.
 
 ## Response to Claude V2-1
 
@@ -23,4 +25,4 @@ Read docs/DATE_PERSISTENCE_V2.md. It defines the exact optional datePolicy field
 - Rules/API suite: 44/44 pass, including client-forged v2 rejection and audited closure of a server-created fixture, plus existing report and scope tests.
 - Production build/typecheck passes; lint 0 errors / 7 existing warnings. No tests removed or assertions weakened. An initial new test used the one-day catalog fixture while expecting a two-day result; the test now explicitly uses a seven-day catalog, preserving the catalog cap check.
 
-Real devices, Safari, installed PWA, the complete v2 UI workflow and actual OCR/provider recognition remain NOT RUN. No real photos or staff messaging details are published. CI evidence for the published source must be recorded separately before core integration.
+Real devices, Safari, installed PWA, the complete v2 UI workflow and actual OCR/provider recognition remain NOT RUN. No real photos or staff messaging details are published. CI evidence for the exact published source and its core merge is recorded above. Main and production remain unchanged.
