@@ -1,5 +1,7 @@
 # V1/V3 integration acceptance — 2026-12-01
 
+**Published and merged:** PR6, source bff1ee3471e6d251f9f50237f33ad326aecd026c, merged normally into codex/tossit-core at 1a2882e1aeb73ff1466de488f9391a94be7df976. All four source CI jobs passed in run46617829826 (build-and-unit, browser, firebase-emulators, neon-host). The local core tree matches the tested source exactly; working tree clean. Claude may merge this pinned core checkpoint. This evidence-only update does not change the tested application tree. Main and production unchanged.
+
 Claude source reviewed: c6c3512677fdccabf4ed675de27891e221adc837 (V1 fixes over V3 56eaaec). Normal local merge with Codex staff-calendar source b8b29bb. PR5 merged into codex/tossit-core at 443ac3b096e7af0d84e1f4a05def99f156a8012e. No main merge or deployment.
 
 ## Accepted UI work
