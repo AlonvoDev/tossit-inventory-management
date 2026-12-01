@@ -72,6 +72,7 @@ beforeAll(async () => {
     app.post(`/${projectId}/us-central1/upsertPushDevice`, handlers.upsertPushDevice);
     app.post(`/${projectId}/us-central1/revokePushDevice`, handlers.revokePushDevice);
     app.post(`/${projectId}/us-central1/getPushDeviceStatus`, handlers.getPushDeviceStatus);
+    app.post(`/${projectId}/us-central1/openDatedInventoryItem`, handlers.openDatedInventoryItem);
     }
     if (!bundleServer) await new Promise<void>(resolve => { server = app.listen(5001, '127.0.0.1', resolve); });
   }
@@ -106,6 +107,42 @@ afterAll(async () => {
 });
 
 describe('real callable provisioning against local emulators', () => {
+  it('writes dated inventory once with trusted calendar caps and rejects scope, payload and catalog changes', async () => {
+    const store = adminStore(admin);
+    const id = `dated-${randomUUID()}`;
+    const productId = `dated-product-${randomUUID()}`;
+    const product = { name: 'Calendar test milk', businessId: 'integration-a', area: 'bar', type: 'kg', shelfLifeDays: 7 };
+    const productRef = store.doc(`products/${productId}`);
+    const itemRef = store.doc(`items/${id}`);
+    await productRef.set(product);
+    const fingerprint = JSON.stringify([productId, product.businessId, 'bar', product.name, 'kg', 7, null, null, null, null]);
+    const payload = { expectedActorUid: ownerUid, expectedBusinessId: 'integration-a', catalogFingerprint: fingerprint,
+      input: { operationId: id, productId, amount: 0.5, openedAtMs: Date.parse('2026-11-25T12:00:00Z'),
+        datePolicy: { version: 2, usageDays: 2, manufacturerExpiry: { year: 2026, month: 11, day: 25 } } } };
+    const call = httpsCallable<unknown, { itemId: string; state: string }>(functions, 'openDatedInventoryItem');
+    try {
+      await expect(call({ ...payload, expectedBusinessId: 'foreign' })).rejects.toMatchObject({ code: 'functions/permission-denied' });
+      await expect(call({ ...payload, input: { ...payload.input, expiryMs: 9999999999999 } })).rejects.toMatchObject({ code: 'functions/invalid-argument' });
+      const receipts = await Promise.all([call(payload), call(payload)]);
+      expect(receipts[0].data).toEqual(receipts[1].data);
+      expect(receipts[0].data).toMatchObject({ itemId: id, operationId: id, state: 'synced',
+        effectiveExpiry: { limitingSource: 'manufacturer-expiry', catalogDays: 7, usageDaysLimit: 2,
+          lastUsableDate: { year: 2026, month: 11, day: 25 } } });
+      const saved = (await itemRef.get()).data()!;
+      expect(saved).toMatchObject({ userId: ownerUid, businessId: 'integration-a', area: 'bar', expiryPolicyVersion: 2,
+        lastUsableDate: { year: 2026, month: 11, day: 25 } });
+      expect(saved.expiryTime.toMillis()).toBe(Date.parse('2026-11-25T22:00:00Z'));
+      await expect(call({ ...payload, input: { ...payload.input, datePolicy: { version: 2, usageDays: 3 } } })).rejects.toMatchObject({ code: 'functions/already-exists' });
+      await productRef.update({ shelfLifeDays: 1 });
+      expect((await call(payload)).data).toEqual(receipts[0].data);
+      await expect(call({ ...payload, input: { ...payload.input, operationId: id + '-new' } })).rejects.toMatchObject({ code: 'functions/failed-precondition' });
+      await store.doc(`users/${ownerUid}`).update({ role: 'staff', isOnShift: false });
+      await expect(call({ ...payload, input: { ...payload.input, operationId: id + '-off' } })).rejects.toMatchObject({ code: 'functions/permission-denied' });
+    } finally {
+      await store.doc(`users/${ownerUid}`).update({ role: 'admin', isOnShift: false });
+      await Promise.all([productRef.delete(), itemRef.delete(), store.doc(`items/${id}-new`).delete(), store.doc(`items/${id}-off`).delete()]);
+    }
+  });
   it('authorizes the actor, provisions idempotently and keeps the admin signed in', async () => {
     const input = { requestId: randomUUID(), fullName: 'Kitchen Manager', email: `employee-${randomUUID()}@example.test`, password, role: 'manager', department: 'kitchen', businessId: 'forged-ignored', expectedActorUid: ownerUid, expectedBusinessId: 'integration-a' };
     const create = httpsCallable<typeof input, { uid: string }>(functions, 'createEmployee');

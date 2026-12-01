@@ -3,6 +3,7 @@ import type { Product } from '../types/Product';
 import type { WriteReceipt } from '../domain/contracts';
 import { InventoryError } from '../domain/errors';
 import { normalizeDepartment } from '../domain/normalizeItem';
+import { parseEffectiveExpiry } from '../domain/datePolicy';
 import type { OfflineIntent, OfflineScope, QueueStore } from './queueStore';
 
 /** Only configuration that affects an opened batch; display codes are not identity. */
@@ -41,9 +42,13 @@ export async function replayQueue(options: ReplayOptions): Promise<void> {
     return options.isOnline() && current?.uid === scope.uid && current.businessId === scope.businessId;
   };
   const notify = async () => { if (validSession()) { try { await options.onChange?.(); } catch { /* UI observation cannot change a durable acknowledgement. */ } } };
-  const acknowledged = async (result: WriteReceipt, op: { operationId: string; itemId: string }, token: string) => {
+  const acknowledged = async (result: WriteReceipt, op: { operationId: string; itemId: string; intent: OfflineIntent }, token: string) => {
     if (result.state !== 'synced' || result.operationId !== op.operationId || result.itemId !== op.itemId) throw new InventoryError('invalid-input', 'Replay did not receive a matching server acknowledgement');
-    const settled = await store.settle(scope, op.operationId, token, 'synced');
+    let effectiveExpiry;
+    if (op.intent.kind === 'open' && op.intent.input.datePolicy !== undefined) {
+      try { effectiveExpiry = parseEffectiveExpiry(result.effectiveExpiry); } catch { throw new InventoryError('invalid-input', 'Dated write needs server-confirmed expiry'); }
+    }
+    const settled = await store.settle(scope, op.operationId, token, 'synced', undefined, effectiveExpiry);
     if (settled) await notify();
     return settled;
   };

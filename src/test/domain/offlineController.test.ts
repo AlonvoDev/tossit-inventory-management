@@ -3,6 +3,7 @@ import { Timestamp } from 'firebase/firestore';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueueStore, type QueueStore } from '../../offline/queueStore';
 import { createInventoryController } from '../../offline/inventoryController';
+import { calculateDateExpiry } from '../../domain/datePolicy';
 vi.mock('firebase/firestore', async original => original<typeof import('firebase/firestore')>());
 const actor = { uid: 'staff', email: 'staff@example.test', fullName: 'Staff', role: 'staff' as const, department: 'bar' as const, businessId: 'a', isOnShift: true };
 const product = { id: 'milk', productId: 'P001', name: 'Milk', businessId: 'a', area: 'bar' as const, type: 'kg' as const, shelfLifeDays: 1 };
@@ -22,6 +23,69 @@ function setup() {
 beforeEach(() => { name = `controller-${crypto.randomUUID()}`; queue = createQueueStore(name); online = false; uid = 'staff'; catalogDays = 1; });
 afterEach(async () => { await queue.close(); await new Promise<void>(resolve => { const request = indexedDB.deleteDatabase(name); request.onsuccess = () => resolve(); }); });
 describe('inventory API offline controller', () => {
+  it('persists real expiry acknowledgements but never promotes the offline preview into server confirmation', async () => {
+    catalogDays = 7;
+    const request = { ...input(), datePolicy: { version: 2 as const, usageDays: 2 } };
+    const { controller, execute } = setup();
+    const pending = await controller.open(request);
+    expect(pending).not.toHaveProperty('effectiveExpiry');
+    expect((await queue.list(actor))[0].intent.preview).not.toHaveProperty('effectiveExpiry');
+    const effectiveExpiry = calculateDateExpiry(request.openedAtMs, 7, request.datePolicy).effectiveExpiry;
+    const confirmed = { operationId: request.operationId, itemId: request.operationId, state: 'synced' as const, effectiveExpiry };
+    execute.mockResolvedValue(confirmed); online = true;
+    await controller.replay();
+    await queue.close(); queue = createQueueStore(name);
+    const resumed = setup().controller;
+    expect(await resumed.open(request)).toEqual(confirmed);
+    expect(await resumed.project([], actor)).toMatchObject([{ effectiveExpiry }]);
+  });
+  it('retains a failed dated intent when the transport omits server expiry evidence', async () => {
+    const { controller } = setup();
+    await controller.open({ ...input(), datePolicy: { version: 2 } });
+    online = true; await controller.replay(); // Default mock returns only the legacy receipt.
+    expect(await queue.list(actor)).toMatchObject([{ state: 'failed', errorCode: 'invalid-input' }]);
+    expect((await queue.list(actor))[0]).not.toHaveProperty('effectiveExpiry');
+  });
+  it('retains detached calendar evidence across offline reload and rejects a changed-date retry', async () => {
+    catalogDays = 7; // Exercise the two-day staff limit inside the stricter catalog cap.
+    const { controller } = setup();
+    const request = { ...input(), datePolicy: { version: 2 as const, usageDays: 2,
+      labelExpiry: { year: 2023, month: 11, day: 16 } } };
+    const pending = controller.open(request);
+    request.datePolicy.labelExpiry.day = 30;
+    expect(await pending).toMatchObject({ state: 'pending' });
+    await queue.close(); queue = createQueueStore(name);
+    const saved = (await queue.list(actor))[0];
+    expect(saved.intent).toMatchObject({ input: { datePolicy: { usageDays: 2, labelExpiry: { day: 16 } } },
+      preview: { expiryPolicyVersion: 2, lastUsableDate: { year: 2023, month: 11, day: 16 } } });
+    const resumed = setup().controller;
+    expect(await resumed.project([], actor)).toMatchObject([{ expiryPolicyVersion: 2, datePolicy: { usageDays: 2 },
+      lastUsableDate: { year: 2023, month: 11, day: 16 } }]);
+    await expect(resumed.open({ ...input(), datePolicy: { version: 2, usageDays: 3 } })).rejects.toMatchObject({ code: 'invalid-input' });
+    expect((await queue.list(actor))[0].intent).toEqual(saved.intent);
+  });
+  it('keeps legacy intents legacy alongside new dated intents', async () => {
+    const { controller } = setup();
+    await controller.open(input());
+    await controller.open({ ...input(), operationId: 'dated-policy-2', datePolicy: { version: 2, usageDays: 1 } });
+    const records = await queue.list(actor);
+    expect(records).toHaveLength(2);
+    expect(records.find(op => op.operationId === input().operationId)?.intent).not.toHaveProperty('input.datePolicy');
+    expect(records.find(op => op.operationId === input().operationId)?.intent.preview).not.toHaveProperty('expiryPolicyVersion');
+    expect(records.find(op => op.operationId === 'dated-policy-2')?.intent.preview).toHaveProperty('expiryPolicyVersion', 2);
+    // Reproduce the old installed queue reader's exact index query: it cannot claim v2.
+    const legacyRows = await new Promise<import('../../offline/queueStore').StoredOperation[]>((resolve, reject) => {
+      const opening = indexedDB.open(name);
+      opening.onerror = () => reject(opening.error);
+      opening.onsuccess = () => {
+        const db = opening.result;
+        const request = db.transaction('operations').objectStore('operations').index('scope').getAll(JSON.stringify([actor.uid, actor.businessId]));
+        request.onsuccess = () => { resolve(request.result); db.close(); };
+        request.onerror = () => { reject(request.error); db.close(); };
+      };
+    });
+    expect(legacyRows.map(op => op.operationId)).toEqual([input().operationId]);
+  });
   it('commits a pending opening before returning and restores it after reload', async () => {
     const { controller, execute } = setup();
     expect(await controller.open(input())).toEqual({ operationId: input().operationId, itemId: input().operationId, state: 'pending' });

@@ -3,6 +3,7 @@ import type { CloseInventoryItemInput, InventoryItem, OpenInventoryItemInput, Sy
 import { InventoryError, invalid } from '../domain/errors';
 import { buildClosePatch, buildInventoryItem } from '../domain/inventory';
 import { normalizeItem, normalizeDepartment } from '../domain/normalizeItem';
+import { datePolicyKey, parseDatePolicy, parseEffectiveExpiry } from '../domain/datePolicy';
 import { catalogFingerprint, replayQueue, type ReplayOptions } from './replay';
 import type { OfflineIntent, OfflineScope, QueueStore, StoredOperation } from './queueStore';
 
@@ -17,12 +18,13 @@ export interface ControllerOptions extends Pick<ReplayOptions, 'currentScope' | 
 function inputKey(intent: OfflineIntent): string {
   const i = intent.input;
   return intent.kind === 'open'
-    ? JSON.stringify(['open', i.operationId, intent.input.productId, intent.input.amount, intent.input.openedAtMs, intent.input.fridgeId ?? null])
+    ? JSON.stringify(['open', i.operationId, intent.input.productId, intent.input.amount, intent.input.openedAtMs, intent.input.fridgeId ?? null, datePolicyKey(intent.input.datePolicy)])
     : JSON.stringify(['close', i.operationId, intent.input.itemId, intent.input.action, intent.input.discardedAmount ?? null, intent.input.reason ?? null]);
 }
 function receipt(op: StoredOperation): WriteReceipt {
   if (op.state === 'failed') throw Object.assign(new Error('Inventory operation failed; review its retained conflict'), { code: op.errorCode ?? 'unavailable' });
-  return { operationId: op.operationId, itemId: op.itemId, state: op.state };
+  return { operationId: op.operationId, itemId: op.itemId, state: op.state,
+    ...(op.state === 'synced' && op.effectiveExpiry ? { effectiveExpiry: parseEffectiveExpiry(op.effectiveExpiry) } : {}) };
 }
 export function createInventoryController(options: ControllerOptions) {
   const listeners = new Set<(operations: SyncOperation[]) => void>();
@@ -81,7 +83,8 @@ export function createInventoryController(options: ControllerOptions) {
   }
   return {
     async open(input: OpenInventoryItemInput): Promise<WriteReceipt> {
-      input = { ...input };
+      try { input = { ...input, ...(input.datePolicy !== undefined ? { datePolicy: parseDatePolicy(input.datePolicy) } : {}) }; }
+      catch { return invalid('Invalid calendar expiry policy'); }
       const actor = await options.getActor(); assertScope(actor);
       const candidate: OfflineIntent = { kind: 'open', input, catalogFingerprint: '' };
       const previous = await prior(actor, candidate); if (previous) return previous;
@@ -119,7 +122,12 @@ export function createInventoryController(options: ControllerOptions) {
         // replace a newer authoritative terminal record with an old opening.
         if (op.intent.kind === 'open' && base) continue;
         if (base && (base.finished || base.discarded || base.isThrown)) continue;
-        records.set(op.itemId, normalizeItem(op.itemId, op.intent.preview));
+        const confirmed = op.state === 'synced' && op.intent.kind === 'open' && op.effectiveExpiry
+          ? parseEffectiveExpiry(op.effectiveExpiry) : undefined;
+        records.set(op.itemId, normalizeItem(op.itemId, { ...op.intent.preview,
+          ...(confirmed ? { effectiveExpiry: confirmed, expiryTime: new Date(confirmed.expiryMs).toISOString(),
+            openingDate: confirmed.openingDate, lastUsableDate: confirmed.lastUsableDate } : {}),
+        }));
       }
       assertScope(actor);
       return [...records.values()].filter(item => item.businessId === actor.businessId && (actor.role === 'admin' || normalizeDepartment(item.area) === actor.department));

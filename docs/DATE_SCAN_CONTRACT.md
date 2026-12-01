@@ -1,5 +1,7 @@
 # C0a — date evidence and scan review contract
 
+**C1 update:** the opt-in inventory writer, v2 policy fields, offline identity/read compatibility and Claude integration seam are now specified in `DATE_PERSISTENCE_V2.md`. That implementation supersedes the historical statements below that inventory inputs/writers are entirely untouched. Version 1 scan DTOs and their explicit confirmation rules remain unchanged. The new client submission path is disabled by default until the UI/server rollout is verified.
+
 2026-11-25. Implementation authorized by Alon. C0a is an additive foundation, not a v2 inventory writer or a deployed scanner. Read with TOSSIT_MASTER_PLAN.md.
 
 ## Confirmed staff-label business rule — 2026-11-25

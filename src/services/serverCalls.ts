@@ -1,6 +1,6 @@
 import { httpsCallable, httpsCallableFromURL, type HttpsCallableOptions } from 'firebase/functions';
 import { functions } from './firebase';
-const names = ['createEmployee', 'updateEmployee', 'deactivateEmployee', 'upsertPushDevice', 'revokePushDevice', 'getPushDeviceStatus'] as const;
+const names = ['createEmployee', 'updateEmployee', 'deactivateEmployee', 'upsertPushDevice', 'revokePushDevice', 'getPushDeviceStatus', 'openDatedInventoryItem'] as const;
 export type ServerCallName = typeof names[number];
 function failure(code: string): Error { return Object.assign(new Error('Server configuration is unavailable'), { code: `functions/${code}` }); }
 /** The Firebase SDK still owns ID tokens, callable encoding, timeouts and error decoding. */
