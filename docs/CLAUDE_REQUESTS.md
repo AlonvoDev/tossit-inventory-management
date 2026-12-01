@@ -4,6 +4,8 @@ Requests for Codex-owned files. Claude does not edit these paths. Newest first.
 Entries from the 2026-11-15 UI/UX round supersede all earlier (historical, resolved) sections below.
 
 ## Redesign round — from V3 (2026-11-25)
+**V3-1 resolved in the 2026-12-01 integration checkpoint:** report output includes canonical optional `area`, and the grouping key includes department. Emulator regression covers same-name legacy products, Hebrew areas, separate units and business scope. See `docs/handoff/UI_INTEGRATION_2026-12-01.md`.
+
 1. **V3-1: department on discard-report rows** (`src/api/firestoreAPI.ts` `getDiscardReport` / `DiscardReportItem`, Codex-owned).
    - Problem: the report groups by `[productId ?? productName, type]` and returns no department, so in the admin's combined report two "לימון חתוך" rows (bar and kitchen) look identical. This is a master-plan acceptance item ("show department identity in the combined discard report").
    - Request: add an optional `area?: Department` to `DiscardReportItem`, taken from the discarded items, and include it in the grouping key so departments are never merged.

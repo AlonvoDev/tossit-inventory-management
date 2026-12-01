@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { deleteDoc, doc, getDoc, setDoc, setLogLevel, type Firestore } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, setDoc, setLogLevel, Timestamp, type Firestore } from 'firebase/firestore';
 import { openInventoryItem, closeInventoryItem } from '../../api/inventoryOperations';
 import { offlineStore } from '../../offline/storage';
 import { setOfflineActor } from '../../offline/runtime';
@@ -144,6 +144,30 @@ describe('legacy API compatibility and scoped reports', () => {
     expect(report).toHaveLength(1);
     expect(report[0]).toMatchObject({ totalQuantity: 0.25, discardCount: 1, reasons: { damaged: 1, expired: 0, other: 0 }, type: 'kg' });
     expect(await getDiscardedItemsWithDateFilter('a', undefined, undefined, 'expired')).toEqual([]);
+  });
+});
+
+describe('discard report department identity', () => {
+  it('separates same-name legacy products by department, preserves units and normalizes Hebrew areas', async () => {
+    await env.withSecurityRulesDisabled(async context => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'users/staff'), { role: 'admin', businessId: 'a', department: 'bar', isOnShift: true, email: 'staff@example.test', fullName: 'Admin' });
+      const base = { productName: 'לימון', businessId: 'a', userId: 'staff', type: 'kg', amount: 1,
+        openingTime: Timestamp.fromMillis(1700000000000), expiryTime: Timestamp.fromMillis(1700086400000),
+        discarded: true, isThrown: true, finished: false, discardedAt: Timestamp.fromMillis(1700090000000), discardReason: 'damaged' };
+      await setDoc(doc(db, 'items/report-bar'), { ...base, area: 'bar', discardedQuantity: 0.25 });
+      await setDoc(doc(db, 'items/report-bar-he'), { ...base, area: 'בר', discardedQuantity: 0.75 });
+      await setDoc(doc(db, 'items/report-kitchen'), { ...base, area: 'kitchen', discardedQuantity: 0.5 });
+      await setDoc(doc(db, 'items/report-units'), { ...base, area: 'bar', type: 'units', amount: 2, discardedQuantity: 2 });
+      await setDoc(doc(db, 'items/report-foreign'), { ...base, businessId: 'b', area: 'bar', discardedQuantity: 100 });
+    });
+    const { getDiscardReport } = await import('../../api/firestoreAPI');
+    const report = await getDiscardReport('a');
+    expect(report).toHaveLength(3);
+    expect(report.find(row => row.area === 'bar' && row.type === 'kg')).toMatchObject({ totalQuantity: 1, discardCount: 2, averageQuantity: 0.5 });
+    expect(report.find(row => row.area === 'kitchen')).toMatchObject({ type: 'kg', totalQuantity: 0.5, discardCount: 1 });
+    expect(report.find(row => row.type === 'units')).toMatchObject({ area: 'bar', totalQuantity: 2 });
+    expect(await getDiscardReport('a', undefined, undefined, 'expired')).toEqual([]);
   });
 });
 

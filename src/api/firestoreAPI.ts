@@ -1,6 +1,6 @@
 import { doc, getDocFromServer, onSnapshot, type Query } from 'firebase/firestore';
 import { auth, db } from '../services/firebase';
-import type { DiscardReason, InventoryItem } from '../domain/contracts';
+import type { Department, DiscardReason, InventoryItem } from '../domain/contracts';
 import { InventoryError, invalid } from '../domain/errors';
 import { normalizeDepartment, normalizeItem } from '../domain/normalizeItem';
 import { assertCurrentActor, getCurrentActor, getInventoryActor, readScopedCollection, scopedBusinessQuery } from './access';
@@ -90,13 +90,15 @@ export async function getDiscardedItemsWithDateFilter(businessId: string, startD
 }
 export interface DiscardReportItem {
   productName: string; totalQuantity: number; discardCount: number;
+  area?: Department;
   reasons: Record<DiscardReason, number>; averageQuantity: number; lastDiscarded?: Date; type: 'kg' | 'units';
 }
 export async function getDiscardReport(businessId: string, startDate?: Date, endDate?: Date, reason?: DiscardReason): Promise<DiscardReportItem[]> {
   const groups = new Map<string, DiscardReportItem>();
   for (const item of await getDiscardedItemsWithDateFilter(businessId, startDate, endDate, reason)) {
-    const key = JSON.stringify([item.productId ?? item.productName, item.type]);
-    const report = groups.get(key) ?? { productName: item.productName, type: item.type, totalQuantity: 0, discardCount: 0, reasons: { expired: 0, damaged: 0, other: 0 }, averageQuantity: 0 };
+    const area = normalizeDepartment(item.area);
+    const key = JSON.stringify([item.productId ?? item.productName, item.type, area]);
+    const report = groups.get(key) ?? { productName: item.productName, type: item.type, ...(area ? { area } : {}), totalQuantity: 0, discardCount: 0, reasons: { expired: 0, damaged: 0, other: 0 }, averageQuantity: 0 };
     report.totalQuantity += item.discardedQuantity ?? item.amount;
     report.discardCount++;
     report.reasons[item.discardReason ?? 'other']++;

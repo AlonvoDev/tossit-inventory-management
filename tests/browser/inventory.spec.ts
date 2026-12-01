@@ -138,3 +138,49 @@ test('admin creates an employee through the configured external callable host',a
   expect((await getAuth(app).getUser(user.id)).disabled).toBe(false);
   await expect(page.getByText(admin.email,{exact:true}).first()).toBeVisible();
 });
+
+test('inventory actions fit medium widths and closed dates keep their desktop columns', async ({ page }) => {
+  const user = await seed('admin');
+  const batch = { productId: user.productId, productName: user.productName, type: 'kg', amount: 1,
+    businessId: user.businessId, userId: user.uid, area: 'bar', openingTime: Timestamp.fromMillis(Date.now() - 86400000),
+    expiryTime: Timestamp.fromMillis(Date.now() + 86400000), isThrown: false, discarded: false, finished: false };
+  await db.collection('items').add(batch);
+  await db.collection('items').add({ ...batch, productName: 'פריט שנזרק לבדיקת עמודות', isThrown: true, discarded: true,
+    discardedQuantity: 0.25, discardReason: 'expired', discardedByName: 'בודק', discardedAt: Timestamp.now() });
+  await login(page, user);
+  for (const mode of ['בהיר', 'כהה']) {
+    await page.getByRole('button', { name: 'נגישות', exact: true }).click();
+    await page.getByRole('menuitemradio', { name: mode, exact: true }).click();
+    for (const width of [899, 900, 960, 1024, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      const action = page.getByRole('button', { name: `נגמר / נזרק — ${user.productName}`, exact: true });
+      await expect(action).toBeVisible();
+      await expect.poll(() => action.evaluate(button => {
+        const rect = button.getBoundingClientRect();
+        let fits = rect.left >= 0 && rect.right <= innerWidth && rect.height >= 44;
+        for (let parent = button.parentElement; parent; parent = parent.parentElement) {
+          const style = getComputedStyle(parent);
+          if (['hidden', 'clip', 'auto', 'scroll'].includes(style.overflowX)) {
+            const clip = parent.getBoundingClientRect();
+            fits &&= rect.left >= clip.left - 1 && rect.right <= clip.right + 1;
+          }
+        }
+        return fits && button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+      })).toBe(true);
+    }
+    await page.getByRole('tab', { name: /נזרקו/ }).click();
+    const row = page.getByRole('article', { name: /פריט שנזרק לבדיקת עמודות/ });
+    await expect(row).toHaveAttribute('data-layout', 'table');
+    const header = page.getByTestId('inventory-column-header');
+    for (const [cell, label] of [['opened', 'נפתח'], ['remaining', 'נותר'], ['expiry', 'תוקף']]) {
+      const data = await row.locator(`[data-cell="${cell}"]`).boundingBox();
+      const heading = await header.getByText(label, { exact: true }).boundingBox();
+      expect(data).not.toBeNull(); expect(heading).not.toBeNull();
+      expect(Math.abs(data!.x + data!.width / 2 - heading!.x - heading!.width / 2)).toBeLessThan(2);
+    }
+    const dates = await row.locator('[data-cell="opened"], [data-cell="expiry"]').evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().top));
+    expect(Math.abs(dates[0] - dates[1])).toBeLessThan(2);
+    await expect(row.getByText(/נזרק:.*0.25/)).toBeVisible();
+    await page.getByRole('tab', { name: /^בר$/ }).click();
+  }
+});
