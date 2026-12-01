@@ -1,4 +1,5 @@
 import type { Timestamp } from 'firebase/firestore';
+import type { DatePolicyV2, PolicyDate, EffectiveExpiry } from '../../functions/src/datePolicy';
 
 export type Department = 'bar' | 'kitchen';
 export type ItemUnit = 'kg' | 'units';
@@ -10,6 +11,8 @@ export interface OpenInventoryItemInput {
   amount: number;
   fridgeId?: string;
   openedAtMs: number;
+  /** Optional, explicit v2 policy. Absent on every legacy queued intent. */
+  datePolicy?: DatePolicyV2;
 }
 export interface CloseInventoryItemInput {
   operationId: string;
@@ -18,7 +21,7 @@ export interface CloseInventoryItemInput {
   discardedAmount?: number;
   reason?: DiscardReason;
 }
-export interface WriteReceipt { operationId: string; itemId: string; state: 'pending' | 'synced' }
+export interface WriteReceipt { operationId: string; itemId: string; state: 'pending' | 'synced'; effectiveExpiry?: EffectiveExpiry }
 export interface SyncOperation { operationId: string; itemId: string; state: SyncState; errorCode?: string }
 export interface BusinessSettings {
   timezone: 'Asia/Jerusalem';
@@ -35,6 +38,11 @@ export interface InventoryItem {
   amount: number;
   openingTime: Timestamp;
   expiryTime: Timestamp;
+  expiryPolicyVersion?: 2;
+  datePolicy?: DatePolicyV2;
+  openingDate?: PolicyDate;
+  lastUsableDate?: PolicyDate;
+  effectiveExpiry?: EffectiveExpiry;
   userId: string;
   businessId: string;
   area: Department;
