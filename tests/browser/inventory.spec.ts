@@ -184,3 +184,71 @@ test('inventory actions fit medium widths and closed dates keep their desktop co
     await page.getByRole('tab', { name: /^בר$/ }).click();
   }
 });
+
+test('staff label persistence matches the build flag and replays v2 once after offline reload', async ({ page, context }) => {
+  // This expectation must match the Vite build setting. The exact confirmation button
+  // below fails the test if the browser serves a differently configured build.
+  const writesLabel = process.env.VITE_DATE_POLICY_V2_ENABLED === 'true';
+  const user = await seed();
+  await db.doc(`products/${user.productId}`).update({ shelfLifeDays: 5 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, user);
+  await openForm(page, user.productName);
+  await page.getByRole('button', { name: 'סגירה', exact: true }).click();
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'פתיחת פריט', exact: true })).toBeEnabled();
+
+  // Use an explicit past Jerusalem day, independent of the CI machine's timezone.
+  const old = new Date(Date.now() - 48 * 60 * 60 * 1000);
+  const label = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }).format(old);
+  const [day, month, year] = label.split('/');
+  const nextDay = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day) + 1));
+  const lastUsableDate = { year: nextDay.getUTCFullYear(), month: nextDay.getUTCMonth() + 1, day: nextDay.getUTCDate() };
+  const lastLabel = [String(lastUsableDate.day).padStart(2, '0'), String(lastUsableDate.month).padStart(2, '0'), lastUsableDate.year].join('.');
+  const items = db.collection('items').where('businessId', '==', user.businessId);
+
+  if (writesLabel) await context.setOffline(true);
+  await openForm(page, user.productName);
+  await page.getByRole('textbox', { name: 'כמות', exact: true }).fill('0.5');
+  await page.getByRole('button', { name: /תאריך מתווית צוות/ }).click();
+  for (const [name, text] of [['יום', day], ['חודש', month], ['שנה', year], ['ימי שימוש (+N)', '2']]) {
+    await page.getByRole('textbox', { name, exact: true }).fill(text);
+  }
+  if (writesLabel) {
+    await page.getByRole('textbox', { name: 'שעה', exact: true }).fill('12');
+    await page.getByRole('textbox', { name: 'דקות', exact: true }).fill('00');
+  }
+  await page.getByRole('button', { name: writesLabel ? 'אישור התאריך' : 'אישור טיוטה', exact: true }).click();
+  await page.getByRole('button', { name: 'פתח פריט', exact: true }).click();
+
+  if (!writesLabel) {
+    await expect(page.getByText(/תאריך התווית לא נשמר עם הפריט/)).toBeVisible();
+    const snapshot = await items.get();
+    expect(snapshot.size).toBe(1);
+    expect(snapshot.docs[0].data()).not.toHaveProperty('lastUsableDate');
+    return;
+  }
+
+  const pending = page.getByText(/לפי חישוב המכשיר: לשימוש עד סוף/);
+  await expect(pending).toContainText(lastLabel);
+  await expect(pending).toContainText('עדיין לא נשמר בשרת');
+  await page.getByRole('button', { name: 'סגירה', exact: true }).click();
+  await expect(page.getByText('1 ממתינות לשליחה', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('1 ממתינות לשליחה', { exact: true })).toBeVisible();
+  expect((await items.get()).size).toBe(0);
+
+  const receipt = page.waitForResponse(response => response.url() === 'http://127.0.0.1:5001/openDatedInventoryItem'
+    && response.request().method() === 'POST' && response.ok());
+  await context.setOffline(false);
+  expect(await (await receipt).json()).toMatchObject({ result: {
+    state: 'synced', effectiveExpiry: { version: 2, lastUsableDate, usageDaysLimit: 2, limitingSource: 'staff-days' },
+  } });
+  await expect(page.getByText('1 ממתינות לשליחה', { exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: user.productName, exact: true })).toBeVisible();
+  const snapshot = await items.get();
+  expect(snapshot.size).toBe(1);
+  expect(snapshot.docs[0].data()).toMatchObject({ productId: user.productId, amount: 0.5, lastUsableDate });
+});
