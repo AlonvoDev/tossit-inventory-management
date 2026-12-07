@@ -17,6 +17,7 @@ dist-ssr
 .env
 .env.*
 !.env.example
+!.env.pilot.example
 .env.local
 .env.development.local
 .env.test.local

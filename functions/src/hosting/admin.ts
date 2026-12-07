@@ -5,6 +5,7 @@ type Env = Record<string, string | undefined>;
 export interface AdminConfig { projectId: string; emulated: boolean; account?: ServiceAccount }
 export function readAdminConfig(env: Env): AdminConfig {
   const projectId = env.TOSSIT_FIREBASE_PROJECT_ID || 'tossit-4cc02';
+  if (env.TOSSIT_PILOT_ONLY === 'true' && (projectId !== 'tossit-iphone-pilot' || env.TOSSIT_SERVER_EMULATORS === 'true')) throw new HostingError('unavailable');
   if (env.TOSSIT_SERVER_EMULATORS === 'true') {
     if (!projectId.startsWith('demo-') || !['FIREBASE_AUTH_EMULATOR_HOST', 'FIRESTORE_EMULATOR_HOST'].every(key => /^(127\.0\.0\.1|localhost):\d+$/.test(env[key] || ''))) throw new HostingError('unavailable');
     return { projectId, emulated: true };
