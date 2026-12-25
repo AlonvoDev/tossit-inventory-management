@@ -20,7 +20,7 @@ Daily discard kits preselect only open expired batches in the requested departme
 
 ## Verification
 
-Local final verification: 672/672 client tests (56 files), 59/59 server unit tests, 49/49 rules/API tests. Production build/typecheck passes. Lint: zero errors, seven pre-existing warnings. Browser flag-on: 9/9 pass, including kit creation, exact kg/ml writes, offline reload/replay, expired-only discard, and light/dark 320/390/1280px fit/44px controls. Flag-off browser and exact-source CI acceptance are recorded after they finish. The native calendar-writer integration test now covers both kg and ml. Evidence is in docs/ui-review/kits/. No claim of a real iPhone pilot.
+Local final verification: 672/672 client tests (56 files), 59/59 server unit tests, 49/49 rules/API tests. Production build/typecheck passes. Lint: zero errors, seven pre-existing warnings. Browser flag-on: 9/9 pass, including kit creation, exact kg/ml writes, offline reload/replay, expired-only discard, and light/dark 320/390/1280px fit/44px controls. Flag-off browser: 9/9 pass (18 browser executions total). Built Neon bundle: 8/8 authenticated integration tests pass, including the new ml writer case. Exact-source CI acceptance is recorded after it finishes. A final precision guard retains legacy fractional-gram quantities as invalid-for-review rather than rounding them; the targeted 21 tests pass after that small correction. The native calendar-writer integration test now covers both kg and ml. Evidence is in docs/ui-review/kits/. No claim of a real iPhone pilot.
 
 ## Isolated pilot
 

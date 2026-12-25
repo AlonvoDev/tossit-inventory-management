@@ -15,7 +15,7 @@ export default function KitQuantity({ value, unit, label, onChange, disabled = f
   }, [value, unit, weightUnit]);
   const set = (n: number) => { setRaw(format(n)); onChange(n); };
   const step = quantityStep(unit);
-  const invalid = !Number.isFinite(value) || (max !== undefined && value > max);
+  const invalid = !Number.isSafeInteger(value) || (max !== undefined && value > max);
   return <Box>
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
       <IconButton aria-label={`הפחת כמות ${label}`} disabled={disabled || !Number.isFinite(value) || value <= 1} onClick={() => set(Math.max(1, value - step))} sx={{ width: 44, height: 44 }}><Remove /></IconButton>

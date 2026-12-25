@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Timestamp } from 'firebase/firestore';
-import { discardRow, expiredForDepartment, openingRow, parseKit } from './kitModel';
+import { discardRow, expiredForDepartment, openingRow, parseKit, toIntegerQuantity, validIntegerQuantity } from './kitModel';
 import { parseKitQuantity } from './quantity';
 import { calculateDateExpiry } from '../../domain/datePolicy';
 import type { InventoryItem } from '../../domain/contracts';
@@ -40,4 +40,11 @@ describe('checklist kit quantities and calendars', () => {
     expect(() => parseKit({ ...template, entries: [...template.entries, ...template.entries] })).toThrow();
     expect(() => parseKit({ ...template, entries: [{ ...template.entries[0], quantity: 0.45 }] })).toThrow();
   });
+});
+
+it('never silently rounds a legacy sub-gram batch into the integer checklist quantity', () => {
+  const grams = toIntegerQuantity(1.2344, 'kg');
+  expect(grams).toBeCloseTo(1234.4, 8);
+  expect(validIntegerQuantity(grams, 'kg')).toBe(false);
+  expect(toIntegerQuantity(0.29, 'kg')).toBe(290);
 });

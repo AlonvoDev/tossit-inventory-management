@@ -9,7 +9,12 @@ export type KitCommand = { kind: 'open'; input: OpenInventoryItemInput } | { kin
 export interface RunRow { label: string; unit: ItemUnit; command: KitCommand }
 export interface KitRun { version: 1; uid: string; businessId: string; department: Department; kind: 'open' | 'close'; rows: RunRow[] }
 export const integerUnitLabel = (unit: ItemUnit) => unit === 'kg' ? 'גרם' : unit === 'ml' ? 'מ״ל' : 'יחידות';
-export const toIntegerQuantity = (amount: number, unit: ItemUnit) => unit === 'kg' ? Math.round(amount * 1000) : amount;
+export const toIntegerQuantity = (amount: number, unit: ItemUnit) => {
+  if (unit !== 'kg') return amount;
+  const grams = amount * 1000;
+  // Correct only floating-point noise, never round a genuinely fractional gram in old data.
+  return Math.abs(grams - Math.round(grams)) < 1e-7 ? Math.round(grams) : grams;
+};
 export const fromIntegerQuantity = (amount: number, unit: ItemUnit) => unit === 'kg' ? amount / 1000 : amount;
 export const defaultQuantity = (unit: ItemUnit) => unit === 'units' ? 1 : 1000;
 export const quantityStep = (unit: ItemUnit) => unit === 'units' ? 1 : unit === 'ml' ? 50 : 100;
