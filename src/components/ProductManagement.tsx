@@ -150,7 +150,7 @@ const ProductManagement: React.FC<ProductManagementProps> = () => {
     setForm({
       name: product.name,
       shelfLifeDays: String(product.shelfLifeDays ?? ''),
-      type: product.type === 'kg' ? 'kg' : 'units',
+      type: product.type,
       area: normalizeDepartment(product.area) ?? '',
       category: product.category || '',
       fridgeId: product.fridgeId || '',
@@ -193,7 +193,7 @@ const ProductManagement: React.FC<ProductManagementProps> = () => {
           name,
           shelfLifeDays,
           area,
-          type: form.type as 'kg' | 'units',
+          type: form.type as 'kg' | 'units' | 'ml',
           category: form.category || undefined,
           fridgeId: form.fridgeId || undefined,
         });
@@ -203,7 +203,7 @@ const ProductManagement: React.FC<ProductManagementProps> = () => {
           productId: nextCode,
           name,
           shelfLifeDays,
-          type: form.type as 'kg' | 'units',
+          type: form.type as 'kg' | 'units' | 'ml',
           area,
           businessId,
           category: form.category || undefined,
@@ -381,7 +381,7 @@ const ProductManagement: React.FC<ProductManagementProps> = () => {
               label="סוג מדידה"
               name="type"
               value={form.type}
-              onChange={e => setField('type', e.target.value as 'kg' | 'units')}
+              onChange={e => setField('type', e.target.value as 'kg' | 'units' | 'ml')}
               disabled={saving || !!editing}
               title={editing ? 'לא ניתן לשנות סוג מדידה למוצר קיים' : undefined}
               error={!!formErrors.type}
@@ -392,6 +392,7 @@ const ProductManagement: React.FC<ProductManagementProps> = () => {
             >
               <option value="units">יחידות</option>
               <option value="kg">ק"ג</option>
+              <option value="ml">מ״ל</option>
             </TextField>
             <TextField
               select
@@ -505,7 +506,7 @@ const ProductManagement: React.FC<ProductManagementProps> = () => {
                 tags={
                   <>
                     <Tag tone="primary">{`${product.shelfLifeDays} ימים`}</Tag>
-                    <Tag>{product.type === 'kg' ? 'ק״ג' : 'יחידות'}</Tag>
+                    <Tag>{product.type === 'kg' ? 'ק״ג' : product.type === 'ml' ? 'מ״ל' : 'יחידות'}</Tag>
                     <Tag>{departmentLabel(product.area) ?? 'לא הוגדר'}</Tag>
                     {fridge && <Tag>{fridge.name}</Tag>}
                   </>

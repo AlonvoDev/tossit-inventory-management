@@ -97,7 +97,7 @@ const OpenItemForm: React.FC<OpenItemFormProps> = ({ department, onItemAdded, di
   }, [businessId, department]);
 
   const product = useMemo(() => products.find(p => p.id === productId), [products, productId]);
-  const unit = product?.type === 'kg' ? 'kg' : 'units';
+  const unit = product?.type ?? 'units';
   const blockedByShift = shiftBlocksOpening(role, !!isOnShift);
   const blockedReason = blockedByShift ? 'יש להתחיל משמרת כדי לפתוח פריטים.' : null;
   const formDisabled = disabled || submitting || !!blockedReason;

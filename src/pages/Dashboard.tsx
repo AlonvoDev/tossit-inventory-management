@@ -20,6 +20,7 @@ import {
 // UnifiedNavigation is already rendered in App.tsx
 import ShiftButton from '../components/ShiftButton';
 import ItemsList from '../components/ItemsList';
+import ChecklistKits from '../components/inventory/ChecklistKits';
 import FloatingActionButton from '../components/FloatingActionButton';
 import type { Department } from '../domain/contracts';
 import { departmentLabel, operableDepartments, ROLE_LABELS, toAppRole } from '../app/access';
@@ -161,6 +162,7 @@ const Dashboard: React.FC = () => {
                 </Typography>
                 <FloatingActionButton variant="responsive" department={activeTab} onItemAdded={handleItemAdded} />
               </Box>
+              <ChecklistKits department={activeTab} />
               <ItemsList areaFilter={activeTab} refreshTrigger={refreshTrigger} isOffline={isOffline} onItemUpdated={handleItemUpdated} />
             </>
           )}

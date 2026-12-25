@@ -11,7 +11,7 @@ function manages(actor: UserProfile, data: Pick<Product, 'businessId' | 'area'>)
 }
 function validate(product: Omit<Product, 'id' | 'createdAt'>) {
   if (typeof product.name !== 'string' || !product.name.trim() || !normalizeDepartment(product.area)
-      || !['kg', 'units'].includes(product.type) || !Number.isInteger(product.shelfLifeDays) || product.shelfLifeDays < 1 || product.shelfLifeDays > 3650) invalid('Invalid product name, department, unit or shelf life');
+      || !['kg', 'units', 'ml'].includes(product.type) || !Number.isInteger(product.shelfLifeDays) || product.shelfLifeDays < 1 || product.shelfLifeDays > 3650) invalid('Invalid product name, department, unit or shelf life');
 }
 async function validFridge(product: Omit<Product, 'id' | 'createdAt'>) {
   if (!product.fridgeId) return;

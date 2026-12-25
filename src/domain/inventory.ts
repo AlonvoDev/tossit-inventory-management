@@ -18,7 +18,7 @@ function operates(actor: UserProfile, businessId: string, area: unknown) {
   if (actor.role === 'staff' && actor.isOnShift !== true) throw new InventoryError('not-on-shift', 'Start a shift first');
 }
 function quantity(amount: number, unit: string) {
-  if (!Number.isFinite(amount) || amount <= 0 || !['kg', 'units'].includes(unit) || (unit === 'units' && !Number.isInteger(amount))) invalid('Invalid quantity for product unit');
+  if (!Number.isFinite(amount) || amount <= 0 || !['kg', 'units', 'ml'].includes(unit) || (unit !== 'kg' && !Number.isSafeInteger(amount))) invalid('Invalid quantity for product unit');
 }
 export function buildInventoryItem(actor: UserProfile, product: Product, fridge: Fridge | undefined, input: OpenInventoryItemInput): InventoryItem {
   operationId(input.operationId);

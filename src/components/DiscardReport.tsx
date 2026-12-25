@@ -191,10 +191,11 @@ const DiscardReport: React.FC<DiscardReportProps> = ({ businessId: propBusinessI
   }
 
   const kgTotal = reportData.filter(i => i.type === 'kg').reduce((sum, i) => sum + i.totalQuantity, 0);
-  const unitsTotal = reportData.filter(i => i.type !== 'kg').reduce((sum, i) => sum + i.totalQuantity, 0);
+  const mlTotal = reportData.filter(i => i.type === 'ml').reduce((sum, i) => sum + i.totalQuantity, 0);
+  const unitsTotal = reportData.filter(i => i.type === 'units').reduce((sum, i) => sum + i.totalQuantity, 0);
   const round = (n: number) => Math.round(n * 1000) / 1000;
   const STRIP_LINE = `1px solid ${tokens.colors.line}`;
-  const unitText = (type: DiscardReportItem['type']) => (type === 'kg' ? 'ק״ג' : 'יח׳');
+  const unitText = (type: DiscardReportItem['type']) => (type === 'kg' ? 'ק״ג' : type === 'ml' ? 'מ״ל' : 'יח׳');
   // Same rounding on every screen size (was toFixed(0/1) on desktop, which showed 1.5 units as "2").
   const qty = (n: number, type: DiscardReportItem['type']) => `${round(n)} ${unitText(type)}`;
   const avg = (item: DiscardReportItem) => `${Math.round(item.averageQuantity * 100) / 100} ${unitText(item.type)}`;
@@ -212,6 +213,7 @@ const DiscardReport: React.FC<DiscardReportProps> = ({ businessId: propBusinessI
     { label: 'מוצרים', value: String(totalProducts) },
     { label: 'נזרק בק״ג', value: round(kgTotal).toString() },
     { label: 'נזרק ביחידות', value: round(unitsTotal).toString() },
+    ...(mlTotal ? [{ label: 'נזרק במ״ל', value: round(mlTotal).toString() }] : []),
   ];
 
   return (
@@ -220,7 +222,7 @@ const DiscardReport: React.FC<DiscardReportProps> = ({ businessId: propBusinessI
         דוח זריקות
       </Typography>
       <Typography variant="body2" sx={{ mb: 2 }}>
-        כמויות שנזרקו לפי מוצר. ק״ג ויחידות מוצגים בנפרד.
+        כמויות שנזרקו לפי מוצר. ק״ג, יחידות ומ״ל מוצגים בנפרד.
       </Typography>
 
       {/* Filters */}
@@ -327,7 +329,7 @@ const DiscardReport: React.FC<DiscardReportProps> = ({ businessId: propBusinessI
               }
               tags={
                 <>
-                  <Tag>{item.type === 'kg' ? 'ק״ג' : 'יחידות'}</Tag>
+                  <Tag>{item.type === 'kg' ? 'ק״ג' : item.type === 'ml' ? 'מ״ל' : 'יחידות'}</Tag>
                   {departmentOf(item) && <Tag>{departmentOf(item)}</Tag>}
                   {reasonChips(item)}
                 </>
@@ -412,7 +414,7 @@ const DiscardReport: React.FC<DiscardReportProps> = ({ businessId: propBusinessI
                       <Typography component="span" sx={{ fontWeight: 700 }}>
                         {item.productName}
                       </Typography>
-                      <Tag>{item.type === 'kg' ? 'ק"ג' : 'יחידות'}</Tag>
+                      <Tag>{item.type === 'kg' ? 'ק"ג' : item.type === 'ml' ? 'מ״ל' : 'יחידות'}</Tag>
                       {departmentOf(item) && <Tag>{departmentOf(item)}</Tag>}
                     </Box>
                   </TableCell>

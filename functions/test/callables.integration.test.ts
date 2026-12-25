@@ -107,17 +107,17 @@ afterAll(async () => {
 });
 
 describe('real callable provisioning against local emulators', () => {
-  it('writes dated inventory once with trusted calendar caps and rejects scope, payload and catalog changes', async () => {
+  it.each(['kg', 'ml'] as const)('writes dated inventory once with trusted calendar caps and rejects scope, payload and catalog changes (%s)', async unit => {
     const store = adminStore(admin);
     const id = `dated-${randomUUID()}`;
     const productId = `dated-product-${randomUUID()}`;
-    const product = { name: 'Calendar test milk', businessId: 'integration-a', area: 'bar', type: 'kg', shelfLifeDays: 7 };
+    const product = { name: 'Calendar test milk', businessId: 'integration-a', area: 'bar', type: unit, shelfLifeDays: 7 };
     const productRef = store.doc(`products/${productId}`);
     const itemRef = store.doc(`items/${id}`);
     await productRef.set(product);
-    const fingerprint = JSON.stringify([productId, product.businessId, 'bar', product.name, 'kg', 7, null, null, null, null]);
+    const fingerprint = JSON.stringify([productId, product.businessId, 'bar', product.name, unit, 7, null, null, null, null]);
     const payload = { expectedActorUid: ownerUid, expectedBusinessId: 'integration-a', catalogFingerprint: fingerprint,
-      input: { operationId: id, productId, amount: 0.5, openedAtMs: Date.parse('2026-11-25T12:00:00Z'),
+      input: { operationId: id, productId, amount: unit === 'ml' ? 500 : 0.5, openedAtMs: Date.parse('2026-11-25T12:00:00Z'),
         datePolicy: { version: 2, usageDays: 2, manufacturerExpiry: { year: 2026, month: 11, day: 25 } } } };
     const call = httpsCallable<unknown, { itemId: string; state: string }>(functions, 'openDatedInventoryItem');
     try {
