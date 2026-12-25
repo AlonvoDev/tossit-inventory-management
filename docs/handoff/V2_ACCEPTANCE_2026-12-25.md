@@ -21,6 +21,12 @@ Local Node22 verification covers the complete integrated candidate, not only iso
 
 No production settings, VAPID, paid OCR/provider, credentials, real photos or data changed. Default date persistence remains off. The isolated pilot project/endpoint safeguards are retained; no claim is made that remote Hosting plus its authenticated API were deployed or verified in this turn. Physical iPhone/Safari/Home Screen, keyboard and screen-reader checks remain NOT RUN.
 
+## Accepted integration
+
+PR #8 (https://github.com/AlonvoDev/tossit-inventory-management/pull/8) was merged normally into codex/tossit-core as 1d05eddf89cf553d056dc50ebaca32346fddddf1 after all four jobs in CI run 51754232687 passed on source e79dd05b2fb6aff7393bd9a70cc1b6704a4e9eaf: build-and-unit, browser (flag on and off), firebase-emulators (including the native Node22 worker), and neon-host. The merged tree was verified identical to that tested source. This acceptance record is a later documentation-only update; those CI results refer to the pinned source, not this later docs commit. Main remains 84522ea9e23256f1044f35a4bcc8bd73ec3ce20b. No deployment or production activation occurred.
+
+Read-only Neon verification on 2026-12-25 found the existing isolated project tossit-iphone-pilot (summer-mode-54915273), its pinned branch br-twilight-darkness-bg1c0xrm in archived state, and zero functions on that branch. This confirms the authenticated pilot API is not currently deployed there. Firebase Hosting readiness was not independently verified in this review. No resources were recreated or modified.
+
 ## Next gate
 
-Merge the reviewed candidate into codex/tossit-core only after its exact CI checks pass. Then complete the isolated pilot setup/verification described in IPHONE_PILOT_ENVIRONMENT.md and RELEASE_PILOT_2026-12-07.md, and run the real-device checklist in docs/PILOT.md. Do not deploy to the production Neon endpoint merely because its branch is named staging. Production activation/release remains a separate explicit gate after the pilot. Actual OCR stays disabled; the earlier local-only Tesseract feasibility findings remain in the release-pilot handoff.
+Complete the isolated pilot setup/verification described in IPHONE_PILOT_ENVIRONMENT.md and RELEASE_PILOT_2026-12-07.md, and run the real-device checklist in docs/PILOT.md. Do not deploy to the production Neon endpoint merely because its branch is named staging. Production activation/release remains a separate explicit gate after the pilot. Actual OCR stays disabled; the earlier local-only Tesseract feasibility findings remain in the release-pilot handoff.
