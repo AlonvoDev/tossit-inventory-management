@@ -257,6 +257,16 @@ describe('ItemsList', () => {
     });
   });
 
+  it('V2-1: calendar-policy items show the inclusive last usable day, not the exclusive midnight boundary', async () => {
+    as('staff');
+    render(<ItemsList areaFilter="bar" />);
+    const boundary = Date.UTC(2026, 10, 26, 22); // 27.11 00:00 Jerusalem = exclusive end of 26.11
+    push([mk('v2', 'לימון v2', 'bar', { expiryTime: ts(boundary), expiryPolicyVersion: 2, lastUsableDate: { year: 2026, month: 11, day: 26 } })]);
+    const row = await screen.findByRole('article', { name: /לימון v2/ });
+    expect(row).toHaveTextContent('סוף 26.11');
+    expect(row).not.toHaveTextContent('27.11, 00:00');
+  });
+
   it('R1: a status filter chosen in inventory does not hide discarded items after switching mode', async () => {
     as('admin');
     const { rerender } = render(<ItemsList areaFilter="bar" />);

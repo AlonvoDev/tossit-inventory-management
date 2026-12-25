@@ -1,7 +1,7 @@
 name: TossIt checks
 on:
   push:
-    branches: [main, codex/tossit-core, claude/tossit-ui]
+    branches: [main, codex/tossit-core, claude/tossit-ui, codex/tossit-release-pilot]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -84,6 +84,9 @@ jobs:
       - run: npm ci --prefix functions
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - run: npm run test:browser
+        env:
+          VITE_DATE_POLICY_V2_ENABLED: "true"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: failure()
         with:

@@ -199,7 +199,7 @@ const DiscardReport: React.FC<DiscardReportProps> = ({ businessId: propBusinessI
   const qty = (n: number, type: DiscardReportItem['type']) => `${round(n)} ${unitText(type)}`;
   const avg = (item: DiscardReportItem) => `${Math.round(item.averageQuantity * 100) / 100} ${unitText(item.type)}`;
   // Department identity for same-name products, shown once the report data carries it (CLAUDE_REQUESTS V3-1).
-  const departmentOf = (item: DiscardReportItem) => departmentLabel((item as DiscardReportItem & { area?: string }).area) ?? null;
+  const departmentOf = (item: DiscardReportItem) => departmentLabel(item.area) ?? null;
   const reasonChips = (item: DiscardReportItem) => (
     <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
       {item.reasons.expired > 0 && <Chip size="small" label={`פג תוקף: ${item.reasons.expired}`} sx={{ bgcolor: 'var(--tossit-warning-tint, #FDF4EA)', color: 'var(--tossit-text, #151A21)', fontWeight: 600 }} />}

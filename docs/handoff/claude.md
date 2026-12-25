@@ -1,9 +1,96 @@
 # Claude handoff
 Branch: claude/tossit-ui
-Task / bounded subtask: **V1-R1 / V1-R2 / theme-color follow-up** (Codex review `docs/ui-review/V1_CODEX_REVIEW.md`, `0418c5a`), on top of V3
-Status: **V1 fixes READY FOR CODEX REVIEW**. V3 (`56eaaec`) is unchanged apart from these fixes. Not deployed; `main` not touched.
-Integrated Codex SHA: `0418c5a` (V1 review notes, including core `ac46bd2` scan lifecycle), normal merge `ef05b18`.
-Last previously confirmed remote SHA: 56eaaecf40ecc0e088ddbb0d114c65e53de2735f (V3)
+Task / bounded subtask: **V2-1 — staff-label date persisted through C1 `datePolicy`** (opt-in; production activation disabled)
+Status: **V2-1 READY FOR CODEX REVIEW**. `VITE_DATE_POLICY_V2_ENABLED` stays false; not deployed; `main` not touched.
+Integrated Codex SHA: `ab61f6e3160de442e8c3dc63d607e8d3f31114ac` (C1 writer, receipts, queue, rules), normal merge `a81a7ca`; no reset.
+Last previously confirmed remote SHA: a66ab7743593ee30387c575aee6be2e4c230fa68 (V2)
+
+## V2-1 — 2026-12-01 (per `docs/DATE_PERSISTENCE_V2.md`)
+- **Flag:** `OpenItemForm` reads `isDatePolicyPersistenceEnabled()`.
+  - **Off (default):** behaviour is exactly the accepted V2: display-only draft, "לא נשמר" notice, no `datePolicy`, no time fields.
+  - **On:** a confirmed label sends `datePolicy: { version: 2, usageDays }` through the existing `openInventoryItem`.
+- **Opening instant** (`resolveLabelOpening`, `src/features/presentation/staffLabelDraft.ts`):
+  - a label dated today in Jerusalem is an "opening now" and uses the form's captured instant. It is re-checked at submit; if midnight has passed, the user must update it;
+  - a future date is refused;
+  - an earlier date needs an explicit hour and minute, resolved with C1 `possibleJerusalemInstants`:
+    - 0 matches (skipped DST minute): explained, cannot confirm;
+    - 2 matches (repeated minute): both are offered as radios with their UTC offset; nothing is preselected;
+    - an earlier date without a time stays an unresolved draft and is **not sent**. No midnight or current-time assumption.
+- **Immutable retries:** the intent key is `[product, fridge, amount, department, datePolicyKey(policy), chosen instant]`. A retry resends the identical input under the same operation ID (test: the payload is equal even after the clock moves). Editing the label is a deliberate new intent with a new ID.
+- **Receipts:**
+  - **synced:** only the server's `effectiveExpiry`, e.g. "לשימוש עד סוף DD.MM.YYYY (נקבע בשרת לפי {ימי השימוש בתווית | זמן התוקף בקטלוג | …})";
+  - **pending:** "נשמר במכשיר… עדיין לא נשמר בשרת… לפי חישוב המכשיר: לשימוש עד סוף X; התוקף הסופי ייקבע בשרת". This is a local `calculateDateExpiry` preview, never presented as confirmation;
+  - **`invalid-input`** on a dated opening: "השרת דחה את תאריך התווית או את הפתיחה. הפריט לא נשמר." `catalog-changed` keeps its existing message.
+- **Catalog cap:** before submitting, the draft shows "הקטלוג מגביל ל־N ימים: לפי חישוב, לשימוש עד סוף X" whenever the label exceeds the catalog. The receipt names the actual limiting source.
+- **List:** items with `lastUsableDate` show the inclusive "סוף DD.MM". The exclusive `expiryTime` is not labelled as the expiry date, but it still drives the remaining time and status.
+- **No changes** to Codex-owned payload or contract types, rules, queue, backend, packages or lockfiles. `.env.example` keeps the flag false.
+
+### Evidence and checks
+- **Unit tests:** `npm run test:run -- --maxWorkers=2` 52 files, **637/637 PASS**. New tests:
+  - resolver: today, future, missing or invalid time, explicit instant, skipped and repeated DST (2026-03-27 02:30; 2026-10-25 01:30);
+  - component: DST radios, skipped minute, time fields only for earlier dates and only with persistence on;
+  - form (flag on): exact v2 payload, synced and pending messages, catalog cap, immutable retry and new intent on change, unresolved earlier date not sent, explicit historical instant, future refused, server rejection;
+  - list: inclusive day.
+- **Lint:** `npm run lint` 0 errors, 7 existing warnings.
+- **Build:** `npm run build` PASS (including `tsc -b` over tests).
+- **Rules/API suite:** `npm run test:rules` **44/44 PASS**.
+- **Browser suite:** `E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium npm run test:browser` **6/6 PASS** (25.0s).
+- **Real-app harness:**
+  - flag on: **16/16 PASS**, light and dark, through the real dated callable host and emulators — today synced plus the Firestore v2 record, the list "סוף", an earlier date with and without a time, offline pending, then a single replay;
+  - flag off: **37/37 PASS** (V2 unchanged).
+  - Evidence: `docs/ui-review/v2-1/`.
+- **NOT RUN:** real devices, Safari, screen readers, the production Neon host, real OCR.
+
+### Remaining (Codex / release)
+- Coordinated release per C1: deploy the server route, then this UI and reader, then set `VITE_DATE_POLICY_V2_ENABLED=true`. Not authorized here.
+- `manufacturerExpiry` and `labelExpiry` caps are supported by C1 but not yet exposed in the form. They are expected with V4 scanning (packaging) or a later manual field.
+- V4: a real scan provider (`parseDateScanResult`, `confirmDateCandidate` and the scan lifecycle are ready on the Codex side).
+
+---
+
+# Previous: V2 (presentation draft, a66ab77)
+
+## Integration verification — 2026-12-01
+- `91e910f` merged with no uncommitted local changes.
+- `npm run test:run -- --maxWorkers=2`: **566/566 PASS** on the merged tree before V2.
+- `npm run test:rules`: **43/43 PASS**, including Codex's department-identity report regression.
+- **Department tags from real API output:** in the emulator app, the discard report shows the same product ("נענע טרייה") twice, tagged "בר" and "מטבח", in light and dark, phone and desktop (`docs/ui-review/v2/integration-*.png`). V3 harness 4/4 on the merged tree.
+- `DiscardReport` now reads `item.area` directly (the temporary cast is removed; the API type has `area`).
+
+## V2 — staff-label date review draft
+- **Component:** `src/components/inventory/StaffLabelDateDraft.tsx`, mounted in `OpenItemForm` after the fridge field. Validation and formatting helpers are in `src/features/presentation/staffLabelDraft.ts`.
+- **Fields:** opening/preparation date (day, month, year; nothing inferred; a 4-digit year is required); usage days `+N` (integer 1–3650, − / + buttons); calculated last usable date via C1a `calculateLastUsableDate`, with the opening day as day 1. The result is a live `role=status` with the Hebrew weekday.
+- **Validation:** inline after blur or confirm, with `aria-invalid` and `aria-describedby`. Messages cover a missing year, a non-4-digit year, an impossible date, non-numeric input, "+2"-style input, the out-of-range count, and an out-of-range result.
+- **Confirm:** goes through `reviewStaffLabelUsage({confirmed, openingDate, usageDays})`, so the derived date is never caller-supplied. The draft shows a "**לא נשמר**" notice and can be edited or removed.
+- **Keyboard and layout:** Enter in a field confirms and never submits the opening form; Tab order is day → month → year → − → days → +. Controls are at least 44px (fields 48px, steppers 48px). RTL with LTR numerals: the global `input[type=text]{direction:rtl}` rule is overridden for these fields so "+2" renders correctly.
+- **Appearance:** light/dark/system; switching (menu or device) keeps the typed values (no remount).
+- **Opening:**
+  - the payload is unchanged (test-asserted keys);
+  - the success or pending message appends "תאריך התווית לא נשמר עם הפריט (טיוטה בלבד)." and the draft is cleared;
+  - a failed opening keeps the draft.
+- **Scanning:** not offered as working ("סריקת תווית עדיין אינה זמינה; הזנה ידנית בלבד").
+
+### Evidence and checks
+- **Unit tests:** `npm run test:run -- --maxWorkers=2` 50 files, **591/591 PASS**. New:
+  - pure validation and calculation: +1/+2/+3, rollover, invalid inputs;
+  - component: collapse, live result, steppers, inline errors, confirm, edit and remove, Enter not submitting, Tab order, appearance switch keeping values;
+  - `OpenItemForm`: exact payload keys with a draft, synced and pending notices, draft kept on failure, no mention without a draft.
+- **Lint:** `npm run lint` 0 errors, 7 existing warnings.
+- **Build:** `npm run build` PASS.
+- **Browser suite:** `E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium npm run test:browser` **6/6 PASS** (24.0s; includes Codex's new medium-width regression).
+- **Emulator harness:** **37/37 PASS**, light and dark at 320, 390 and 1280px, plus a device dark switch with the dialog open (`docs/ui-review/v2/v2-checks.txt`, 24 PNGs).
+- **NOT RUN:** real devices, Safari, screen readers.
+- No Codex-owned files, payloads, rules, queues, backend, packages or lockfiles changed.
+
+### Waiting for Codex
+- **V2-1** in `docs/CLAUDE_REQUESTS.md`:
+  - the versioned writer contract (field names, trusted recomputation, receipt fields for effective expiry and its source, error codes, retry semantics);
+  - readers, rules, queue fingerprints and replay.
+- V4: a real scan provider. The UI will consume `parseDateScanResult`/`confirmDateCandidate` and the scan lifecycle controller; nothing is wired yet.
+
+---
+
+# Previous: V1 review fixes (accepted at 91e910f)
 
 ## V1 review fixes — 2026-11-25
 - **R1 — actions clipped at medium widths.**

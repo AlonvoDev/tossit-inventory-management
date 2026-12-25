@@ -122,8 +122,8 @@ describe('DiscardReport', () => {
 
   it('V3: shows the department for same-name products once the report data carries it', async () => {
     getDiscardReport.mockResolvedValue([
-      { ...rows[1], productName: 'לימון', area: 'bar' } as DiscardReportItem,
-      { ...rows[1], productName: 'לימון', area: 'kitchen' } as DiscardReportItem,
+      { ...rows[1], productName: 'לימון', area: 'bar' },
+      { ...rows[1], productName: 'לימון', area: 'kitchen' },
     ]);
     render(<DiscardReport businessId="b1" />);
     const [first, second] = (await screen.findAllByText('לימון')).map(n => n.closest('tr') as HTMLElement);
