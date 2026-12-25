@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createServer, type Server } from 'node:http';
 import { test, expect, type Page } from '@playwright/test';
@@ -50,7 +51,8 @@ test.afterAll(async () => {
   for(const uid of createdEmployees){await db.doc(`users/${uid}`).delete();await getAuth(app).deleteUser(uid);}
   for (const account of accounts) {
     for (const doc of (await db.collection('items').where('businessId', '==', account.businessId).get()).docs) await doc.ref.delete();
-    await db.doc(`products/${account.productId}`).delete(); await db.doc(`users/${account.uid}`).delete(); await getAuth(app).deleteUser(account.uid);
+    for (const name of ['products', 'inventoryKits']) for (const doc of (await db.collection(name).where('businessId', '==', account.businessId).get()).docs) await doc.ref.delete();
+    await db.doc(`users/${account.uid}`).delete(); await getAuth(app).deleteUser(account.uid);
   }
   await deleteApp(app);
   const hosted=getApps().find((entry: {name:string})=>entry.name==='[DEFAULT]');if(hosted)await deleteApp(hosted);
@@ -256,4 +258,77 @@ test('staff label persistence matches the build flag and replays v2 once after o
   const snapshot = await items.get();
   expect(snapshot.size).toBe(1);
   expect(snapshot.docs[0].data()).toMatchObject({ productId: user.productId, amount: 0.5, lastUsableDate });
+});
+
+test('shared checklist template supports exact kg and ml, offline reload and one replay per product', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 760 });
+  const user = await seed('admin');
+  await db.doc(`products/${user.productId}`).update({ shelfLifeDays: 3 });
+  const liquidId = `liquid-${user.productId}`;
+  await db.doc(`products/${liquidId}`).set({ name: 'מיץ בדיקה', businessId: user.businessId, area: 'bar', type: 'ml', shelfLifeDays: 3 });
+  await login(page, user);
+  await page.getByRole('button', { name: 'פתיחה בצ׳ק ליסט', exact: true }).click();
+  await page.getByRole('button', { name: 'הרכבת קיט', exact: true }).click();
+  await page.getByLabel(user.productName, { exact: true }).check();
+  await page.getByLabel('מיץ בדיקה', { exact: true }).check();
+  await page.getByLabel(`כמות ${user.productName}`, { exact: true }).fill('450');
+  await page.getByLabel('כמות מיץ בדיקה', { exact: true }).fill('250');
+  await page.getByRole('button', { name: `הפחת יום ${user.productName}`, exact: true }).click();
+  await page.getByRole('button', { name: 'שמור קיט', exact: true }).click();
+  await expect(page.getByText('הקיט נשמר. עדיין לא נפתחו מוצרים.')).toBeVisible();
+  expect((await db.collection('inventoryKits').where('businessId', '==', user.businessId).get()).size).toBe(1);
+  const submit = page.getByRole('button', { name: 'פתח 2 מוצרים', exact: true });
+  if (process.env.VITE_DATE_POLICY_V2_ENABLED !== 'true') { await expect(submit).toBeDisabled(); return; }
+  await mkdir('docs/ui-review/kits', { recursive: true });
+  for (const mode of ['light', 'dark']) {
+    if (mode === 'dark') {
+      await page.getByRole('button', { name: 'סגירה', exact: true }).click();
+      await page.getByRole('button', { name: 'נגישות', exact: true }).click();
+      await page.getByRole('menuitemradio', { name: 'כהה', exact: true }).click();
+      await page.getByRole('button', { name: 'פתיחה בצ׳ק ליסט', exact: true }).click();
+      await expect(page.getByLabel(`כמות ${user.productName}`, { exact: true })).toHaveValue('450');
+    }
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 760 });
+      const dialog = page.getByRole('dialog');
+      expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      const targets = await dialog.locator('button').evaluateAll(elements => elements.map(el => el.getBoundingClientRect().height));
+      expect(targets.every(height => height >= 44)).toBe(true);
+      await page.screenshot({ path: `docs/ui-review/kits/opening-${mode}-${width}.png` });
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.getByRole('combobox', { name: `יחידת משקל ${user.productName}` }).click();
+  await page.getByRole('option', { name: 'ק״ג', exact: true }).click();
+  await expect(page.getByLabel(`כמות ${user.productName}`, { exact: true })).toHaveValue('0.45');
+  await context.setOffline(true); await submit.click();
+  await expect(page.getByText('נשמר במכשיר וממתין לשליחה', { exact: true })).toHaveCount(2);
+  await page.reload(); await page.getByRole('button', { name: 'פתיחה בצ׳ק ליסט', exact: true }).click();
+  await expect(page.getByText('נשמר במכשיר וממתין לשליחה', { exact: true })).toHaveCount(2);
+  await page.getByRole('button', { name: 'המשך / נסה שוב', exact: true }).click();
+  expect((await db.collection('items').where('businessId', '==', user.businessId).get()).size).toBe(0);
+  await context.setOffline(false);
+  await expect(page.getByText('נשמר בשרת', { exact: true })).toHaveCount(2);
+  await expect.poll(async () => (await db.collection('items').where('businessId', '==', user.businessId).get()).size).toBe(2);
+  const saved = (await db.collection('items').where('businessId', '==', user.businessId).get()).docs.map(doc => doc.data());
+  expect(saved).toEqual(expect.arrayContaining([expect.objectContaining({ productId: user.productId, amount: 0.45, type: 'kg', datePolicy: { version: 2, usageDays: 2 } }), expect.objectContaining({ productId: liquidId, amount: 250, type: 'ml' })]));
+});
+
+test('daily discard checklist preselects only expired department batches and records exact edited quantities', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  const user = await seed('staff'); const now = Date.now();
+  const base = { businessId: user.businessId, productName: 'פריט שפג', productId: user.productId, area: 'bar', type: 'kg', amount: 0.5, openingTime: Timestamp.fromMillis(now - 86400000), expiryTime: Timestamp.fromMillis(now - 1000), userId: user.uid, finished: false, discarded: false, isThrown: false };
+  const expiredId = `expired-${user.productId}`, freshId = `fresh-${user.productId}`;
+  await db.doc(`items/${expiredId}`).set(base);
+  await db.doc(`items/${freshId}`).set({ ...base, productName: 'פריט טרי', expiryTime: Timestamp.fromMillis(now + 86400000) });
+  await login(page, user); await page.getByRole('button', { name: 'קיט זריקות יומי', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('checkbox', { name: 'פריט שפג', exact: true })).toBeChecked();
+  await expect(dialog.getByText('פריט טרי', { exact: true })).toHaveCount(0);
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await dialog.getByLabel('כמות פריט שפג', { exact: true }).fill('450');
+  await dialog.getByRole('button', { name: 'אשר זריקה של 1 אצוות', exact: true }).click();
+  await expect(dialog.getByText('נשמר בשרת', { exact: true })).toBeVisible();
+  expect((await db.doc(`items/${expiredId}`).get()).data()).toMatchObject({ discarded: true, discardedQuantity: 0.45, discardReason: 'expired' });
+  expect((await db.doc(`items/${freshId}`).get()).data()).toMatchObject({ discarded: false });
 });

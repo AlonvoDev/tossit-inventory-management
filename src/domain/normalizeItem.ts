@@ -21,7 +21,7 @@ export function normalizeTimestamp(value: unknown): Timestamp {
 }
 export function normalizeItem(id: string, data: Record<string, unknown>): InventoryItem {
   const area = normalizeDepartment(data.area);
-  if (!area || !['kg', 'units'].includes(String(data.type)) || typeof data.amount !== 'number' || !Number.isFinite(data.amount) || data.amount <= 0) invalid('Invalid inventory item');
+  if (!area || !['kg', 'units', 'ml'].includes(String(data.type)) || typeof data.amount !== 'number' || !Number.isFinite(data.amount) || data.amount <= 0) invalid('Invalid inventory item');
   for (const key of ['productName', 'userId', 'businessId'] as const) {
     if (typeof data[key] !== 'string' || !data[key].trim()) invalid(`Invalid inventory ${key}`);
   }

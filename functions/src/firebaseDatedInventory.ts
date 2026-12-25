@@ -49,8 +49,8 @@ export async function openDatedInventoryItem(uid: string | null, raw: unknown) {
     const area = department(product.area);
     if (!area || product.businessId !== profile.businessId || (profile.role !== 'admin' && department(profile.department) !== area)
         || (profile.role === 'staff' && profile.isOnShift !== true)) return fail('permission-denied');
-    if (typeof product.name !== 'string' || !product.name.trim() || !['kg', 'units'].includes(product.type)
-        || (product.type === 'units' && !Number.isInteger(input.amount))) return fail('invalid-argument');
+    if (typeof product.name !== 'string' || !product.name.trim() || !['kg', 'units', 'ml'].includes(product.type)
+        || (product.type !== 'kg' && !Number.isSafeInteger(input.amount))) return fail('invalid-argument');
     const fridge = input.fridgeId ? (await transaction.get(db.doc(`fridges/${input.fridgeId}`))).data() : undefined;
     if (input.fridgeId && (!fridge || fridge.businessId !== profile.businessId || department(fridge.department) !== area)) return fail('permission-denied');
     const fingerprint = JSON.stringify([input.productId, product.businessId, area, product.name, product.type,

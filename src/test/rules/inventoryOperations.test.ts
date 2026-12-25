@@ -295,3 +295,14 @@ describe('connected durable offline API', () => {
     } finally { stop(); }
   });
 });
+
+it('creates, closes and reports ml independently from count and weight', async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'products/liquid'), { name: 'Juice', businessId: 'a', area: 'bar', type: 'ml', shelfLifeDays: 2 });
+  });
+  await openInventoryItem({ ...input(), operationId: 'liquid-open', productId: 'liquid', amount: 250 });
+  await closeInventoryItem({ operationId: 'liquid-close', itemId: 'liquid-open', action: 'discarded', reason: 'expired', discardedAmount: 125 });
+  const { getDiscardReport } = await import('../../api/firestoreAPI');
+  expect(await getDiscardReport('a')).toEqual([expect.objectContaining({ type: 'ml', totalQuantity: 125, averageQuantity: 125 })]);
+  await expect(openInventoryItem({ ...input(), operationId: 'fractional-liquid', productId: 'liquid', amount: 0.5 })).rejects.toThrow();
+});

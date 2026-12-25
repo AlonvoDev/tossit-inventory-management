@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
+vi.mock('../components/inventory/ChecklistKits', () => ({ default: () => null }));
 const auth = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => auth.current }));
 vi.mock('../components/ItemsList', () => ({

@@ -2,7 +2,7 @@ import type { Timestamp } from 'firebase/firestore';
 import type { DatePolicyV2, PolicyDate, EffectiveExpiry } from '../../functions/src/datePolicy';
 
 export type Department = 'bar' | 'kitchen';
-export type ItemUnit = 'kg' | 'units';
+export type ItemUnit = 'kg' | 'units' | 'ml';
 export type DiscardReason = 'expired' | 'damaged' | 'other';
 export type SyncState = 'pending' | 'synced' | 'failed';
 export interface OpenInventoryItemInput {

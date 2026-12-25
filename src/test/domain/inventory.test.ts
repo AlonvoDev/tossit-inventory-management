@@ -63,3 +63,10 @@ describe('inventory domain', () => {
     expect(() => normalizeItem('bad', { ...product, openingTime: null, expiryTime: 'bad' })).toThrow();
   });
 });
+
+it('keeps milliliters as an independent integer unit through preview, normalize and close', () => {
+  const liquid = buildInventoryItem(actor, { ...product, type: 'ml' }, undefined, { ...input(), amount: 250 });
+  expect(normalizeItem('liquid', { ...liquid })).toMatchObject({ type: 'ml', amount: 250 });
+  expect(buildClosePatch(actor, { ...liquid, id: 'liquid' }, { operationId: 'close-liquid', itemId: 'liquid', action: 'discarded', discardedAmount: 125, reason: 'expired' })).toMatchObject({ discardedQuantity: 125 });
+  for (const amount of [0.5, 0, -1]) expect(() => buildInventoryItem(actor, { ...product, type: 'ml' }, undefined, { ...input(), amount })).toThrow();
+});

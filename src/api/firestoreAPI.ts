@@ -91,7 +91,7 @@ export async function getDiscardedItemsWithDateFilter(businessId: string, startD
 export interface DiscardReportItem {
   productName: string; totalQuantity: number; discardCount: number;
   area?: Department;
-  reasons: Record<DiscardReason, number>; averageQuantity: number; lastDiscarded?: Date; type: 'kg' | 'units';
+  reasons: Record<DiscardReason, number>; averageQuantity: number; lastDiscarded?: Date; type: 'kg' | 'units' | 'ml';
 }
 export async function getDiscardReport(businessId: string, startDate?: Date, endDate?: Date, reason?: DiscardReason): Promise<DiscardReportItem[]> {
   const groups = new Map<string, DiscardReportItem>();
