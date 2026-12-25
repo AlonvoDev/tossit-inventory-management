@@ -5,7 +5,7 @@ import { parseKitRun, type KitRun, type RunRow } from './kitModel';
 
 export const runCacheKey = (department: string) => `kit-run-v1:${department}`;
 interface RunDependencies {
-  store: Pick<QueueStore, 'putCache' | 'getCache' | 'list'>;
+  store: Pick<QueueStore, 'compareAndSetCache' | 'getCache' | 'list'>;
   actor(): UserProfile | null;
   open(input: Extract<RunRow['command'], { kind: 'open' }>['input']): Promise<WriteReceipt>;
   close(input: Extract<RunRow['command'], { kind: 'close' }>['input']): Promise<WriteReceipt>;
@@ -20,8 +20,12 @@ export function createKitRunner(deps: RunDependencies) {
     async save(candidate: KitRun) {
       const run = parseKitRun(candidate);
       if (!same(deps.actor(), run, run.department)) throw Error('החשבון או המחלקה השתנו');
-      if (await deps.store.getCache(run, runCacheKey(run.department))) throw Error('יש להשלים או לסיים את הרשימה הקודמת');
-      await deps.store.putCache(run, runCacheKey(run.department), run);
+      const prior = await deps.store.getCache(run, runCacheKey(run.department));
+      if (prior || !await deps.store.compareAndSetCache(run, runCacheKey(run.department), prior, run)) throw Error('יש להשלים או לסיים את הרשימה הקודמת');
+    },
+    async finish(run: KitRun) {
+      if (!same(deps.actor(), run, run.department)) throw Error('החשבון או המחלקה השתנו');
+      if (!await deps.store.compareAndSetCache(run, runCacheKey(run.department), run, null)) throw Error('רשימת העבודה השתנתה בלשונית אחרת; יש לטעון מחדש');
     },
     async execute(candidate: KitRun, report: (result: RowResult) => void) {
       if (busy) return;

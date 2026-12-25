@@ -125,7 +125,7 @@ function KitDialog({ department, kind, onClose }: { department: Department; kind
     if (busyRef.current || !scope || !run) return;
     if (run.rows.some(row => !['pending', 'synced'].includes(status(row.command.input.operationId)?.state ?? '')) && !window.confirm('יש פעולות שלא בוצעו או שנכשלו. לסיים את הרשימה? פעולות שכבר ממתינות לשליחה נשארות בתור.')) return;
     busyRef.current = true; setBusy(true);
-    try { await offlineStore.putCache(scope, runCacheKey(department), null); onClose(); }
+    try { await runner.finish(run); onClose(); }
     catch { setError('סיום הרשימה לא נשמר. נסה שוב.'); }
     finally { busyRef.current = false; setBusy(false); }
   };

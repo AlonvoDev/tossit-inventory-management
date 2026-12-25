@@ -29,6 +29,7 @@ export interface QueueStore {
   release(scope: OfflineScope, id: string, token: string, errorCode?: string): Promise<boolean>;
   retry(scope: OfflineScope, id: string): Promise<void>;
   putCache(scope: OfflineScope, name: string, value: unknown): Promise<void>;
+  compareAndSetCache(scope: OfflineScope, name: string, expected: unknown, value: unknown): Promise<boolean>;
   getCache<T = unknown>(scope: OfflineScope, name: string): Promise<T | undefined>;
   putProfile(uid: string, value: Record<string, unknown>): Promise<void>;
   getProfile(uid: string): Promise<Record<string, unknown> | undefined>;
@@ -198,6 +199,17 @@ export function createQueueStore(databaseName = 'tossit-offline-v1'): QueueStore
     async putCache(scope, name, value) {
       const record = { key: keyFor(scope, name), value: serialized(value), savedAt: Date.now() };
       await transaction('cache', 'readwrite', async tx => { await request(tx.objectStore('cache').put(record)); });
+    },
+    async compareAndSetCache(scope, name, expected, value) {
+      const key = keyFor(scope, name), copy = serialized(value);
+      const prior = expected === undefined ? undefined : serialized(expected);
+      return transaction('cache', 'readwrite', async tx => {
+        const table = tx.objectStore('cache');
+        const record = await request(table.get(key)) as { value: unknown } | undefined;
+        if (fingerprint(record?.value) !== fingerprint(prior)) return false;
+        await request(table.put({ key, value: copy, savedAt: Date.now() }));
+        return true;
+      });
     },
     async getCache<T>(scope: OfflineScope, name: string): Promise<T | undefined> {
       const key = keyFor(scope, name);

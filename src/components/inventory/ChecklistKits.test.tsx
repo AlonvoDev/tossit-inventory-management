@@ -14,7 +14,7 @@ vi.mock('../../api/inventoryKitsAPI', () => ({ getInventoryKits: async () => sta
 vi.mock('../../api/firestoreAPI', () => ({ getBusinessItems: async () => state.items }));
 vi.mock('../../api/inventoryOperations', () => ({ isDatePolicyPersistenceEnabled: () => state.flag, openInventoryItem: (...args: unknown[]) => state.open(...args), closeInventoryItem: (...args: unknown[]) => state.close(...args), retrySyncOperation: vi.fn() }));
 vi.mock('../../offline/runtime', () => ({ getOfflineActor: () => state.profile }));
-vi.mock('../../offline/storage', () => ({ offlineStore: { getCache: async () => state.cache, putCache: async (_scope: unknown, _name: unknown, value: unknown) => { state.cache = value; }, list: async () => [] } }));
+vi.mock('../../offline/storage', () => ({ offlineStore: { getCache: async () => state.cache, compareAndSetCache: async (_scope: unknown, _name: unknown, expected: unknown, value: unknown) => { if (JSON.stringify(state.cache) !== JSON.stringify(expected)) return false; state.cache = value; return true; }, putCache: async (_scope: unknown, _name: unknown, value: unknown) => { state.cache = value; }, list: async () => [] } }));
 import ChecklistKits from './ChecklistKits';
 beforeEach(() => { state.cache = null; state.offline = false; state.flag = true; state.profile.role = 'admin'; state.profile.isOnShift = true; state.open.mockReset(); state.close.mockReset(); });
 async function show() {

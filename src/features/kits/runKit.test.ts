@@ -49,3 +49,19 @@ describe('durable bounded kit execution', () => {
     expect(open).toHaveBeenCalledTimes(6);
   });
 });
+
+it('two tabs cannot overwrite each other’s unfinished manifests', async () => {
+  const first = setup(), second = setup();
+  const a = manifest(), b = manifest(); b.rows[0].command.input.operationId = 'other-opening-1';
+  const outcomes = await Promise.allSettled([first.runner.save(a), second.runner.save(b)]);
+  expect(outcomes.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+  const saved = await store.getCache<KitRun>(profile, runCacheKey('bar'));
+  expect([a, b]).toContainEqual(saved);
+});
+
+it('a stale dialog cannot finish and erase a newer list from another tab', async () => {
+  const first = setup(), second = setup(); const a = manifest(), b = manifest(); b.rows[0].command.input.operationId = 'newer-opening-1';
+  await first.runner.save(a); await first.runner.finish(a); await second.runner.save(b);
+  await expect(first.runner.finish(a)).rejects.toThrow('בלשונית אחרת');
+  expect(await store.getCache(profile, runCacheKey('bar'))).toEqual(b);
+});
