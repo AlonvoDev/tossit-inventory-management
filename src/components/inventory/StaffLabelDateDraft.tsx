@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Alert, Box, Button, IconButton, TextField, Typography } from '@mui/material';
 import { Add as AddIcon, Remove as RemoveIcon, ExpandMore as ExpandIcon, ExpandLess as CollapseIcon } from '@mui/icons-material';
 import { calculateLastUsableDate, reviewStaffLabelUsage, type ReviewedStaffLabelUsage } from '../../domain/staffLabelUsage';
@@ -49,6 +49,8 @@ export interface StaffLabelDateDraftProps {
   disabled?: boolean;
   /** Reports the confirmed draft (or null). */
   onDraftChange?: (draft: LabelDraft | null) => void;
+  /** Dirty/unresolved label entry must never silently fall back to an undated opening. */
+  onReviewStateChange?: (needsReview: boolean) => void;
   /** C1 flag: the confirmed draft is sent with the opening (V2-1). Default false = display-only. */
   persistence?: boolean;
   /** Catalog shelf life of the selected product: the server never exceeds it. */
@@ -57,7 +59,7 @@ export interface StaffLabelDateDraftProps {
   now?: () => number;
 }
 
-export const StaffLabelDateDraft: React.FC<StaffLabelDateDraftProps> = ({ disabled = false, onDraftChange, persistence = false, catalogDays, now = Date.now }) => {
+export const StaffLabelDateDraft: React.FC<StaffLabelDateDraftProps> = ({ disabled = false, onDraftChange, onReviewStateChange, persistence = false, catalogDays, now = Date.now }) => {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [fields, setFields] = useState<Fields>({ day: '', month: '', year: '', usageDays: '' });
@@ -66,6 +68,19 @@ export const StaffLabelDateDraft: React.FC<StaffLabelDateDraftProps> = ({ disabl
   const [draft, setDraft] = useState<LabelDraft | null>(null);
   const [time, setTime] = useState<{ hour: string; minute: string; choice: number | null }>({ hour: '', minute: '', choice: null });
   const [timeTouched, setTimeTouched] = useState(false);
+  const hasInput = Object.values(fields).some(value => !!value.trim()) || !!time.hour.trim() || !!time.minute.trim();
+  const needsReview = hasInput && !draft;
+  useEffect(() => { onReviewStateChange?.(needsReview); }, [needsReview, onReviewStateChange]);
+
+  const clearEntry = () => {
+    setDraft(null);
+    onDraftChange?.(null);
+    setFields({ day: '', month: '', year: '', usageDays: '' });
+    setTime({ hour: '', minute: '', choice: null });
+    setTouched({});
+    setAttempted(false);
+    setTimeTouched(false);
+  };
 
   const evaluation = useMemo(() => evaluateStaffLabelFields(fields), [fields]);
   const opening = persistence && evaluation.openingDate ? resolveLabelOpening(evaluation.openingDate, time, now()) : null;
@@ -75,7 +90,7 @@ export const StaffLabelDateDraft: React.FC<StaffLabelDateDraftProps> = ({ disabl
     : opening.kind === 'historical' && opening.status !== 'resolved' ? LABEL_OPENING_MESSAGE[opening.status]
     : null;
   const showOpeningProblem = !!openingProblem && (attempted || timeTouched || opening?.kind === 'future');
-  const capped = catalogDays !== undefined && evaluation.usageDays !== undefined && evaluation.usageDays > catalogDays && evaluation.openingDate
+  const capped = catalogDays !== undefined && evaluation.usageDays !== undefined && evaluation.usageDays > catalogDays && evaluation.openingDate && evaluation.lastUsableDate
     ? calculateLastUsableDate(evaluation.openingDate, catalogDays) : null;
   const dateTouched = attempted || (touched.day && touched.month && touched.year);
   const showDateError = !!evaluation.errors.date && dateTouched;
@@ -188,14 +203,7 @@ export const StaffLabelDateDraft: React.FC<StaffLabelDateDraftProps> = ({ disabl
                   variant="outlined"
                   color="error"
                   disabled={disabled}
-                  onClick={() => {
-                    setDraftAndReport(null);
-                    setFields({ day: '', month: '', year: '', usageDays: '' });
-                    setTime({ hour: '', minute: '', choice: null });
-                    setTouched({});
-                    setTimeTouched(false);
-                    setAttempted(false);
-                  }}
+                  onClick={clearEntry}
                 >
                   הסרת הטיוטה
                 </Button>
@@ -339,6 +347,11 @@ export const StaffLabelDateDraft: React.FC<StaffLabelDateDraftProps> = ({ disabl
                 <Button type="button" variant="outlined" onClick={confirm} disabled={disabled}>
                   {persistence ? 'אישור התאריך' : 'אישור טיוטה'}
                 </Button>
+                {persistence && needsReview && (
+                  <Button type="button" variant="text" onClick={clearEntry} disabled={disabled}>
+                    ביטול הזנת תאריך
+                  </Button>
+                )}
                 <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 200px' }}>
                   סריקת תווית עדיין אינה זמינה; הזנה ידנית בלבד.
                 </Typography>

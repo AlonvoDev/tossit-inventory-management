@@ -216,7 +216,7 @@ describe('OpenItemForm', () => {
       expect(third.datePolicy).toEqual({ version: 2, usageDays: 3 });
     });
 
-    it('earlier label date: no time → stays an unresolved draft (nothing assumed, nothing sent)', async () => {
+    it('earlier label date without a time blocks the main submit rather than silently opening without it', async () => {
       as('staff', true);
       render(<OpenItemForm department="kitchen" />);
       await pick(/ביצים/);
@@ -225,8 +225,8 @@ describe('OpenItemForm', () => {
       expect(screen.queryByRole('button', { name: /תאריך מאושר|טיוטה מאושרת/ })).toBeNull();
       api.openInventoryItem.mockResolvedValue({ operationId: 'x', itemId: 'x', state: 'synced' });
       await userEvent.click(submit());
-      await waitFor(() => expect(api.openInventoryItem).toHaveBeenCalledTimes(1));
-      expect(api.openInventoryItem.mock.calls[0][0]).not.toHaveProperty('datePolicy'); // unresolved draft is not sent
+      expect(api.openInventoryItem).not.toHaveBeenCalled();
+      expect(screen.getByRole('textbox', { name: 'יום' })).toHaveValue('24');
     });
 
     it('earlier label date with an explicit time sends that Jerusalem instant as openedAtMs', async () => {
@@ -246,6 +246,57 @@ describe('OpenItemForm', () => {
       await pick(/ביצים/);
       await confirmLabel({ יום: '26', חודש: '11', שנה: '2026', 'ימי שימוש (+N)': '2' });
       expect(screen.getByText('תאריך הפתיחה אינו יכול להיות בעתיד.')).toBeInTheDocument();
+      await userEvent.click(submit());
+      expect(api.openInventoryItem).not.toHaveBeenCalled();
+    });
+
+    it('an overflowing date remains an inline error even when the catalog cap is shorter', async () => {
+      as('staff', true);
+      render(<OpenItemForm department="kitchen" />);
+      await pick(/עוף/); // Catalog 2 days, label 3 days: both overflow year 9999.
+      await confirmLabel({ יום: '31', חודש: '12', שנה: '9999', 'ימי שימוש (+N)': '3' });
+      expect(screen.getByText('התאריך המחושב מחוץ לטווח הנתמך.')).toBeInTheDocument();
+      await userEvent.click(submit());
+      expect(api.openInventoryItem).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { יום: '25', חודש: '11', שנה: '2026', 'ימי שימוש (+N)': '2' },
+      { יום: '31', חודש: '2', שנה: '2026', 'ימי שימוש (+N)': '2' },
+    ])('unconfirmed or invalid entered date cannot bypass review via direct form submit: %j', async values => {
+      as('staff', true);
+      api.openInventoryItem.mockResolvedValue({ operationId: 'x', itemId: 'x', state: 'synced' });
+      render(<OpenItemForm department="kitchen" />);
+      await pick(/ביצים/);
+      await userEvent.click(screen.getByRole('button', { name: /תאריך מתווית צוות/ }));
+      for (const [name, value] of Object.entries(values)) fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
+      fireEvent.submit(submit().closest('form')!);
+      expect(api.openInventoryItem).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole('button', { name: 'ביטול הזנת תאריך' }));
+      await userEvent.click(submit());
+      await waitFor(() => expect(api.openInventoryItem).toHaveBeenCalledTimes(1));
+      expect(api.openInventoryItem.mock.calls[0][0]).not.toHaveProperty('datePolicy');
+    });
+
+    it('deliberately changing today to the next day after a failure creates a fresh intent on the first submit', async () => {
+      as('staff', true);
+      api.openInventoryItem.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'unavailable' }));
+      render(<OpenItemForm department="kitchen" />);
+      await pick(/ביצים/);
+      await confirmLabel({ יום: '25', חודש: '11', שנה: '2026', 'ימי שימוש (+N)': '2' });
+      await userEvent.click(submit());
+      await screen.findByText(/ניסיון חוזר לא ייצור פריט כפול/);
+      const first = api.openInventoryItem.mock.calls[0][0];
+      vi.mocked(Date.now).mockReturnValue(NOW + 86400000);
+      await userEvent.click(screen.getByRole('button', { name: 'עריכה' }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'יום' }), { target: { value: '26' } });
+      await userEvent.click(screen.getByRole('button', { name: 'אישור התאריך' }));
+      api.openInventoryItem.mockResolvedValueOnce(receiptFor(27));
+      await userEvent.click(submit());
+      await waitFor(() => expect(api.openInventoryItem).toHaveBeenCalledTimes(2));
+      const second = api.openInventoryItem.mock.calls[1][0];
+      expect(second.operationId).not.toBe(first.operationId);
+      expect(second.openedAtMs).toBe(NOW + 86400000);
     });
 
     it('server rejection of the dated opening is reported without claiming success', async () => {

@@ -43,7 +43,7 @@ const formatExpiry = (ms: number) =>
 
 /**
  * Open an inventory batch. Name, unit and expiry come from the catalog on the server; the form
- * sends only product, fridge, amount and the opening instant. Success is shown only for a
+ * sends product, fridge, amount, the opening instant and an explicit opt-in date policy. Success is shown only for a
  * receipt; a failed send keeps the same operation ID so a retry cannot create a duplicate.
  */
 const OpenItemForm: React.FC<OpenItemFormProps> = ({ department, onItemAdded, disabled = false, onBusyChange }) => {
@@ -62,6 +62,7 @@ const OpenItemForm: React.FC<OpenItemFormProps> = ({ department, onItemAdded, di
   const [notice, setNotice] = useState<{ severity: 'success' | 'info'; text: string } | null>(null);
   // V2: confirmed staff-label draft. Sent as `datePolicy` only when the C1 flag is on (V2-1); otherwise display-only.
   const [labelDraft, setLabelDraft] = useState<LabelDraft | null>(null);
+  const [labelNeedsReview, setLabelNeedsReview] = useState(false);
   const datePersistence = isDatePolicyPersistenceEnabled();
   const [labelDraftKey, setLabelDraftKey] = useState(0);
   const intent = useRef<Intent | null>(null);
@@ -127,6 +128,10 @@ const OpenItemForm: React.FC<OpenItemFormProps> = ({ department, onItemAdded, di
       amountRef.current?.focus();
       return;
     }
+    if (datePersistence && labelNeedsReview) {
+      setError('יש לאשר את תאריך התווית או לבטל את הזנתו לפני פתיחת הפריט.');
+      return;
+    }
 
     // V2-1: a confirmed label draft becomes the C1 `datePolicy` (flag on). An earlier label date carries its
     // explicitly chosen opening instant; a draft without a resolved instant is never sent.
@@ -138,7 +143,8 @@ const OpenItemForm: React.FC<OpenItemFormProps> = ({ department, onItemAdded, di
     // exact same input under the same operation ID, and any change is a deliberate new submission.
     const current = nextIntent(
       intent.current,
-      JSON.stringify([product.id, fridgeId, amount, department, datePolicyKey(datePolicy), historicalAt]),
+      JSON.stringify([product.id, fridgeId, amount, department, datePolicyKey(datePolicy), historicalAt,
+        sendPolicy?.review.openingDate ?? null]),
       () => Date.now(),
       () => crypto.randomUUID(),
     );
@@ -199,6 +205,7 @@ const OpenItemForm: React.FC<OpenItemFormProps> = ({ department, onItemAdded, di
         );
       }
       setLabelDraft(null);
+      setLabelNeedsReview(false);
       setLabelDraftKey(k => k + 1);
       setProductId('');
       setFridgeId('');
@@ -309,6 +316,7 @@ const OpenItemForm: React.FC<OpenItemFormProps> = ({ department, onItemAdded, di
           key={labelDraftKey}
           disabled={formDisabled}
           onDraftChange={setLabelDraft}
+          onReviewStateChange={setLabelNeedsReview}
           persistence={datePersistence}
           catalogDays={product?.shelfLifeDays}
         />

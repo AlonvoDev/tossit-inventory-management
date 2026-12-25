@@ -216,6 +216,11 @@ test('staff label persistence matches the build flag and replays v2 once after o
     await page.getByRole('textbox', { name, exact: true }).fill(text);
   }
   if (writesLabel) {
+    // A partial label must not silently queue a legacy opening when the main form is submitted.
+    await page.getByRole('button', { name: 'פתח פריט', exact: true }).click();
+    await expect(page.getByText('יש לאשר את תאריך התווית או לבטל את הזנתו לפני פתיחת הפריט.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'יום', exact: true })).toHaveValue(day);
+    await expect(page.getByText('1 ממתינות לשליחה', { exact: true })).toHaveCount(0);
     await page.getByRole('textbox', { name: 'שעה', exact: true }).fill('12');
     await page.getByRole('textbox', { name: 'דקות', exact: true }).fill('00');
   }
