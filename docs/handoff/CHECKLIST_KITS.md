@@ -31,6 +31,4 @@ Main remains 84522ea9e23256f1044f35a4bcc8bd73ec3ce20b. No production deployment,
 
 ## Isolated pilot
 
-The user authorized completing the existing isolated Firebase/Neon pilot. Firebase CLI reauthentication succeeded on 2026-12-25. A dedicated pilot-only service account/key, two project-scoped roles and email/password setup need the explicit targeted approval requested after automatic review rejected that sensitive setup. No billing or production deployment is included. Keep credentials out of Git, handoffs and chat. Phone/Safari/Home Screen tests remain NOT RUN until Alon performs them against the verified pilot link.
-
-Read-only recheck after the rejected setup confirmed tossit-pilot-api was not created and no bindings exist for it. Only the existing Firebase default service account was listed. No attempt was made to bypass the approval rejection.
+**Current status (2026-12-27): deployed and authenticated.** Alon explicitly approved the named service account/key, two pilot-only roles and email/password configuration. The former automatic approval block is resolved for this scope. The Firebase Hosting site and Neon deployment are verified with synthetic users, remote dated writes, offline kit reload/replay and daily discard. Firebase billing remains disabled; main/Render/production settings are unchanged. See [PILOT_DEPLOYED_2026-12-27.md](PILOT_DEPLOYED_2026-12-27.md) for exact artifacts, checks and rollback references. Physical phone/Safari/Home Screen remains NOT RUN; real OCR and push are separate unfinished work. Credentials are not committed.

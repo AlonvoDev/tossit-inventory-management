@@ -146,3 +146,7 @@ in **[docs/RELEASE.md](docs/RELEASE.md)**. The Neon path does not deploy Firebas
 - [docs/PILOT.md](docs/PILOT.md) — demo script and device/pilot checklist.
 - [docs/superpowers/plans/2026-11-09-tossit-two-agent-delivery.md](docs/superpowers/plans/2026-11-09-tossit-two-agent-delivery.md) — delivery plan.
 - `docs/handoff/` — per-agent delivery records.
+
+### Isolated phone pilot
+
+The reviewed date and checklist-kit build is available in a separate [TossIt Pilot](https://tossit-iphone-pilot.web.app) using synthetic users/catalog only. It does not replace the production Render release. Remote login, dates, offline kit replay and discard have been verified; physical iPhone/Safari/Home Screen is still pending. [Deployment evidence and device gate](docs/handoff/PILOT_DEPLOYED_2026-12-27.md). Demo shelf lives are not operating instructions for real food.
