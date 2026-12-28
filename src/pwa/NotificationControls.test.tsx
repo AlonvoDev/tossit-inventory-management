@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const push = vi.hoisted(() => ({
+  sendTestPush: vi.fn(),
   enablePushNotifications: vi.fn(),
   disablePushNotifications: vi.fn(),
   getPushNotificationState: vi.fn(),
@@ -26,6 +27,16 @@ describe('NotificationControls', () => {
     env.ios = false;
   });
 
+  it('requests a test only on click and reports provider acceptance', async () => {
+    push.getPushNotificationState.mockResolvedValue('enabled');
+    push.sendTestPush.mockResolvedValue(undefined);
+    render(<NotificationControls />);
+    const test = await screen.findByRole('button', { name: 'שלח התראת ניסיון' });
+    expect(push.sendTestPush).not.toHaveBeenCalled();
+    await userEvent.click(test);
+    expect(push.sendTestPush).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/שירות ההתראות קיבל/)).toBeInTheDocument();
+  });
   it('reads state on mount without enabling or prompting', async () => {
     push.getPushNotificationState.mockResolvedValue('disabled');
     const requestPermission = vi.fn();

@@ -29,6 +29,7 @@ export function hostingServices(env: Record<string,string | undefined> = process
         }
         case 'upsertPushDevice': return firebaseNotificationService().register(uid,input);
         case 'revokePushDevice': return firebaseNotificationService().revoke(input,uid);
+        case 'sendTestPush': return firebaseNotificationService().testPush(uid,input);
         case 'getPushDeviceStatus': return firebaseNotificationService().status(uid,input);
       }
     },

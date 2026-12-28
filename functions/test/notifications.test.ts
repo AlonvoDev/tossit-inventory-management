@@ -116,3 +116,34 @@ describe('durable delivery dispatch', () => {
     expect(send).toHaveBeenCalledTimes(1); expect(release).not.toHaveBeenCalled();
   });
 });
+
+describe('device test push', () => {
+  const data = { deviceId: 'new-device-123456', deviceToken: 'a'.repeat(64), bindingId: 'new-binding-12345', subscription: subscription(), expectedActorUid: 'staff', expectedBusinessId: 'a' };
+  it('rejects another user, business or device credential', async () => {
+    const { service, send } = setup();
+    await service.register('staff', data);
+    await expect(service.testPush('other', data)).rejects.toMatchObject({ code: 'permission-denied' });
+    for (const extra of [{ expectedBusinessId: 'other' }, { deviceToken: 'b'.repeat(64) }, { bindingId: 'other-binding-123' }])
+      await expect(service.testPush('staff', { ...data, ...extra })).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(send).not.toHaveBeenCalled();
+  });
+  it.each([true, false])('rechecks the device after five seconds, revoked=%s', async revoked => {
+    const { service, send } = setup();
+    await service.register('staff', data);
+    vi.useFakeTimers();
+    try {
+      const request = service.testPush('staff', data);
+      const check = revoked ? expect(request).rejects.toMatchObject({ code: 'permission-denied' }) : expect(request).resolves.toEqual({ accepted: true });
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(send).not.toHaveBeenCalled();
+      if (revoked) await service.revoke(data, 'staff');
+      await vi.advanceTimersByTimeAsync(1);
+      await check;
+      expect(send).toHaveBeenCalledTimes(revoked ? 0 : 1);
+      if (!revoked) {
+        expect(send).toHaveBeenCalledWith(data.subscription, expect.objectContaining({ url: '/dashboard' }));
+        await expect(service.testPush('staff', data)).rejects.toMatchObject({ code: 'already-exists' });
+      }
+    } finally { vi.useRealTimers(); }
+  });
+});

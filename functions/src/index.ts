@@ -60,3 +60,7 @@ export const revokePushDevice = onCall(options, async request => {
 export const getPushDeviceStatus = onCall(options, async request => {
   try { return await firebaseNotificationService().status(request.auth?.uid ?? null, request.data); } catch (error) { return pushError(error); }
 });
+
+export const sendTestPush = onCall({ ...options, secrets: ['WEB_PUSH_VAPID_PRIVATE_KEY'] }, async request => {
+  try { return await firebaseNotificationService().testPush(request.auth?.uid ?? null, request.data); } catch (error) { return pushError(error); }
+});
