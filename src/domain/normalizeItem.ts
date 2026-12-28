@@ -3,9 +3,8 @@ import type { Department, InventoryItem } from './contracts';
 import { invalid } from './errors';
 import { parseDatePolicy, policyDate, parseEffectiveExpiry } from './datePolicy';
 
-export function normalizeDepartment(value: unknown): Department | null {
-  return value === 'bar' || value === 'בר' ? 'bar' : value === 'kitchen' || value === 'מטבח' ? 'kitchen' : null;
-}
+import { normalizeDepartment } from './department';
+export { normalizeDepartment };
 export function departmentValues(value: Department): [Department, string] {
   return [value, value === 'bar' ? 'בר' : 'מטבח'];
 }
