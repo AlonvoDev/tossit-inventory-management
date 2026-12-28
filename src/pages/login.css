@@ -22,3 +22,5 @@
 @media (max-width: 740px) {
   .shift-frame.login-page { padding-top: 0; }
 }
+.login-page .shift-intro > p { margin-block: 12px 0; }
+.login-page .film-trigger { margin-bottom: 14px; }

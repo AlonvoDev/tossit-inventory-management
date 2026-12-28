@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from '@mui/material';
 import ArrowBack from '@mui/icons-material/ArrowBack';
 import Add from '@mui/icons-material/Add';
+import { ShiftFilm } from '../components/ui/ShiftFilm';
 import { ShiftHeader } from '../components/ui/ShiftBrand';
 import { AccessibilityMenu } from '../features/appearance/AccessibilityMenu';
 import './demo.css';
@@ -54,6 +55,7 @@ export function Demo() {
       <div className="demo-choices">
         <Button variant="contained" onClick={() => choose('staff')}>כניסה כעובד · משמרת ערב <ArrowBack /></Button>
         <Button variant="outlined" onClick={() => choose('manager')}>כניסה כמנהל · סיכום בוקר <ArrowBack /></Button>
+        <ShiftFilm />
       </div>
     </div>}
     <small className="shift-note">נתוני הדגמה בלבד · לא נשלחות התראות אמיתיות</small>

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { signIn, signInWithGoogle } from '../api/authAPI';
 import { Alert, Button } from '@mui/material';
+import { ShiftFilm } from '../components/ui/ShiftFilm';
 import { ShiftHeader } from '../components/ui/ShiftBrand';
 import './login.css';
 import { AccessibilityMenu } from '../features/appearance/AccessibilityMenu';
@@ -111,6 +112,7 @@ const LoginPage: React.FC = () => {
       <div className="shift-intro">
         <h1>כניסה למשמרת</h1>
         <p>בדיקת תוקף, רישום פחת והעברת חריגות למנהל.</p>
+        <ShiftFilm />
         {demo && (
           <Button component="a" href={demo} referrerPolicy="no-referrer" variant="outlined"
             fullWidth sx={{ mb: 2 }}>

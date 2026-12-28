@@ -1,0 +1,38 @@
+.shift-intro .film-trigger.MuiButton-root {
+  font-size: 1rem;
+  min-height: 44px;
+  padding-inline: 4px;
+  justify-self: start;
+}
+.film-panel.MuiDialog-paper {
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  margin: 12px;
+}
+.film-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 14px 4px 6px;
+  gap: 6px;
+}
+.film-panel video {
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  max-height: calc(100vh - 84px);
+  max-height: calc(100dvh - 84px);
+  min-height: 0;
+  object-fit: contain;
+  background: #111418;
+  display: block;
+}
+.film-transcript {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  margin: 0;
+}
+.film-fallback { margin: 8px 16px 16px; }

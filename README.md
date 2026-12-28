@@ -6,6 +6,8 @@ I built TossIt to turn each recorded opening into a trackable batch. Staff can r
 
 ## Try a shift in under a minute
 
+Watch the [19-second shift walkthrough](src/assets/tossit-shift.mp4) with Hebrew captions, or try it yourself. The sign-in page and demo load the silent video only when you open it.
+
 With Node.js 22.13+ and npm installed, run these commands from the repository root.
 
 ```sh
@@ -17,8 +19,8 @@ npm run preview:demo
 Open the local URL printed by Vite. The [standalone walkthrough](demo/README.md) uses Hebrew labels and synthetic data. It needs no credentials.
 
 1. Choose **כניסה כעובד** (staff). At 23:00 two batches are overdue.
-2. Choose **נגמר / נזרק** on the lemon juice, then **נזרק** (discarded). The next check shows one unresolved batch.
-3. Choose **מעבר לסיכום המנהל** (manager handover). The 08:00 view shows the outstanding soy milk and 250 ml of recorded waste.
+2. Choose **נגמר / נזרק** on the lemon juice, then **נזרק** (discarded). Change the quantity from 250 to **75 ml**, confirm and advance to the next check. One batch remains unresolved.
+3. Choose **מעבר לסיכום המנהל** (manager handover). The 08:00 view shows the outstanding soy milk and 75 ml of recorded waste.
 4. Reset with **איפוס הדמו**. Try opening a second lemon juice at night. The morning view distinguishes the newly expired batch from the one left over from the evening.
 
 ## How the checks work
