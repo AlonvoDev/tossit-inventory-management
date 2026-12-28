@@ -31,7 +31,7 @@ const AdminPanel: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [activeTab, setActiveTab] = useState<'users' | 'products' | 'inventory' | 'reports'>('inventory');
-  const [inventorySubTab, setInventorySubTab] = useState<'active' | 'expiring' | 'discarded' | 'finished'>('active');
+  const [inventorySubTab, setInventorySubTab] = useState<'expired' | 'active' | 'expiring' | 'discarded' | 'finished'>('expired');
   const [networkError, setNetworkError] = useState<string | null>(null);
   
   // Handle URL parameters for direct tab access
@@ -183,14 +183,24 @@ const AdminPanel: React.FC = () => {
                   variant="scrollable"
                   scrollButtons={false}
                   aria-label="תצוגת מלאי"
-                  sx={{ mb: 1.5, minHeight: 44, '& .MuiTab-root': { minHeight: 44, fontWeight: 700, fontSize: '0.875rem', px: 1.5 } }}
+                  sx={{ mb: 1.5, minHeight: 44, '& .MuiTab-root': { minHeight: 44, fontWeight: 700, fontSize: '0.875rem', px: 1.5, minWidth: { xs: 0, sm: 90 } } }}
                 >
+                  <Tab value="expired" label="פג תוקף" />
                   <Tab value="active" label="פעילים" />
                   <Tab value="expiring" label="עומדים לפוג" />
-                  <Tab value="discarded" label="פג תוקף ונזרקו" />
+                  <Tab value="discarded" label="נזרקו" />
                   <Tab value="finished" label="נגמרו" />
                 </Tabs>
 
+                {/* Lands on unresolved exceptions; "active" excludes expired items by definition. */}
+                {inventorySubTab === 'expired' && (
+                  <>
+                    <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                      פריטים שפג תוקפם, עדיין פתוחים וממתינים לטיפול.
+                    </Typography>
+                    <ItemsList showExpiredOnly refreshTrigger={0} isOffline={isOffline} onItemUpdated={() => {}} />
+                  </>
+                )}
                 {inventorySubTab === 'active' && (
                   <ItemsList showActiveOnly refreshTrigger={0} isOffline={isOffline} onItemUpdated={() => {}} />
                 )}
@@ -203,20 +213,7 @@ const AdminPanel: React.FC = () => {
                   </>
                 )}
                 {inventorySubTab === 'discarded' && (
-                  <Box sx={{ display: 'grid', gap: 3, gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, alignItems: 'start' }}>
-                    <Box component="section" aria-labelledby="admin-expired-heading">
-                      <Typography id="admin-expired-heading" component="h3" sx={{ fontWeight: 700, fontSize: '1rem', mb: 1 }}>
-                        פג תוקף וממתינים לטיפול
-                      </Typography>
-                      <ItemsList showExpiredOnly refreshTrigger={0} isOffline={isOffline} onItemUpdated={() => {}} />
-                    </Box>
-                    <Box component="section" aria-labelledby="admin-discarded-heading">
-                      <Typography id="admin-discarded-heading" component="h3" sx={{ fontWeight: 700, fontSize: '1rem', mb: 1 }}>
-                        פריטים שנזרקו
-                      </Typography>
-                      <ItemsList showDiscardedOnly refreshTrigger={0} isOffline={isOffline} onItemUpdated={() => {}} />
-                    </Box>
-                  </Box>
+                  <ItemsList showDiscardedOnly refreshTrigger={0} isOffline={isOffline} onItemUpdated={() => {}} />
                 )}
                 {inventorySubTab === 'finished' && (
                   <ItemsList showFinishedOnly refreshTrigger={0} isOffline={isOffline} onItemUpdated={() => {}} />

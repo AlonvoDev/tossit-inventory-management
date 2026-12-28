@@ -1,3 +1,4 @@
+import type { DiscardReason } from '../domain/contracts';
 import { calculateDateExpiry } from '../domain/datePolicy';
 import { selectItems } from '../features/inventory/itemSelection';
 import { parseAmount } from '../features/inventory/openItem';
@@ -19,7 +20,7 @@ export type Role = 'staff' | 'manager';
 type Batch = {
   id: number; name: string; ml: number; opened: number; area: 'bar';
   expiryTime: { toMillis: () => number };
-  discarded?: boolean; finished?: boolean;
+  discarded?: boolean; finished?: boolean; discardedMl?: number; reason?: DiscardReason;
 };
 function batch(id: number, product: number, ml: number, opened: number): Batch {
   const { name, days } = products[product];
@@ -55,7 +56,13 @@ export function add(state: State, product: number, raw: string) {
   const item = batch(state.items.length + 1, product, ml, snapshot(state).now);
   return { ...state, items: [...state.items, item] };
 }
-export function resolve(state: State, id: number, reason: 'finished' | 'discarded') {
-  return { ...state, items: state.items.map(item =>
-    item.id === id && !item.finished && !item.discarded ? { ...item, [reason]: true } : item) };
+type Outcome = { action: 'finished' } | { action: 'discarded'; discardedAmount: number; reason: DiscardReason };
+export function resolve(state: State, id: number, outcome: Outcome): State {
+  const batch = snapshot(state).open.find(item => item.id === id);
+  if (!batch) return state;
+  if (outcome.action === 'discarded' && (!Number.isInteger(outcome.discardedAmount)
+      || outcome.discardedAmount <= 0 || outcome.discardedAmount > batch.ml)) return state;
+  const result = outcome.action === 'finished' ? { finished: true }
+    : { discarded: true, discardedMl: outcome.discardedAmount, reason: outcome.reason };
+  return { ...state, items: state.items.map(item => item.id === id ? { ...item, ...result } : item) };
 }

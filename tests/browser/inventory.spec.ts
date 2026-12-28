@@ -46,6 +46,14 @@ async function openForm(page: Page, productName: string) {
   await page.getByRole('combobox', { name: 'מוצר', exact: true }).click();
   await page.getByRole('option', { name: productName, exact: false }).click();
 }
+/** Kits sit behind one disclosure below the md breakpoint and in the toolbar above it. */
+async function openKit(page: Page, name: string) {
+  const kit = page.getByRole('button', { name, exact: true });
+  const toggle = page.getByRole('button', { name: 'קיטים', exact: true });
+  await expect(kit.or(toggle).first()).toBeVisible();
+  if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+  await kit.click();
+}
 test.afterAll(async () => {
   if(apiServer)await new Promise<void>((resolve,reject)=>apiServer.close(error=>error?reject(error):resolve()));
   for(const uid of createdEmployees){await db.doc(`users/${uid}`).delete();await getAuth(app).deleteUser(uid);}
@@ -267,7 +275,7 @@ test('shared checklist template supports exact kg and ml, offline reload and one
   const liquidId = `liquid-${user.productId}`;
   await db.doc(`products/${liquidId}`).set({ name: 'מיץ בדיקה', businessId: user.businessId, area: 'bar', type: 'ml', shelfLifeDays: 3 });
   await login(page, user);
-  await page.getByRole('button', { name: 'פתיחה בצ׳ק ליסט', exact: true }).click();
+  await openKit(page, 'פתיחה בצ׳ק ליסט');
   await page.getByRole('button', { name: 'הרכבת קיט', exact: true }).click();
   await page.getByLabel(user.productName, { exact: true }).check();
   await page.getByLabel('מיץ בדיקה', { exact: true }).check();
@@ -285,7 +293,7 @@ test('shared checklist template supports exact kg and ml, offline reload and one
       await page.getByRole('button', { name: 'סגירה', exact: true }).click();
       await page.getByRole('button', { name: 'נגישות', exact: true }).click();
       await page.getByRole('menuitemradio', { name: 'כהה', exact: true }).click();
-      await page.getByRole('button', { name: 'פתיחה בצ׳ק ליסט', exact: true }).click();
+      await openKit(page, 'פתיחה בצ׳ק ליסט');
       await expect(page.getByLabel(`כמות ${user.productName}`, { exact: true })).toHaveValue('450');
     }
     for (const width of [320, 390, 1280]) {
@@ -303,7 +311,7 @@ test('shared checklist template supports exact kg and ml, offline reload and one
   await expect(page.getByLabel(`כמות ${user.productName}`, { exact: true })).toHaveValue('0.45');
   await context.setOffline(true); await submit.click();
   await expect(page.getByText('נשמר במכשיר וממתין לשליחה', { exact: true })).toHaveCount(2);
-  await page.reload(); await page.getByRole('button', { name: 'פתיחה בצ׳ק ליסט', exact: true }).click();
+  await page.reload(); await openKit(page, 'פתיחה בצ׳ק ליסט');
   await expect(page.getByText('נשמר במכשיר וממתין לשליחה', { exact: true })).toHaveCount(2);
   await page.getByRole('button', { name: 'המשך / נסה שוב', exact: true }).click();
   expect((await db.collection('items').where('businessId', '==', user.businessId).get()).size).toBe(0);
@@ -321,7 +329,7 @@ test('daily discard checklist preselects only expired department batches and rec
   const expiredId = `expired-${user.productId}`, freshId = `fresh-${user.productId}`;
   await db.doc(`items/${expiredId}`).set(base);
   await db.doc(`items/${freshId}`).set({ ...base, productName: 'פריט טרי', expiryTime: Timestamp.fromMillis(now + 86400000) });
-  await login(page, user); await page.getByRole('button', { name: 'קיט זריקות יומי', exact: true }).click();
+  await login(page, user); await openKit(page, 'קיט זריקות יומי');
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('checkbox', { name: 'פריט שפג', exact: true })).toBeChecked();
   await expect(dialog.getByText('פריט טרי', { exact: true })).toHaveCount(0);
@@ -331,4 +339,48 @@ test('daily discard checklist preselects only expired department batches and rec
   await expect(dialog.getByText('נשמר בשרת', { exact: true })).toBeVisible();
   expect((await db.doc(`items/${expiredId}`).get()).data()).toMatchObject({ discarded: true, discardedQuantity: 0.45, discardReason: 'expired' });
   expect((await db.doc(`items/${freshId}`).get()).data()).toMatchObject({ discarded: false });
+});
+
+test('expired stock needs an explicit choice, and a manager lands on unresolved exceptions', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const user = await seed('manager'); const now = Date.now();
+  const base = { businessId: user.businessId, productId: user.productId, area: 'bar', type: 'kg', amount: 0.5, openingTime: Timestamp.fromMillis(now - 2 * 86400000), userId: user.uid, finished: false, discarded: false, isThrown: false };
+  const expiredId = `expired-${user.productId}`;
+  await db.doc(`items/${expiredId}`).set({ ...base, productName: 'פריט שפג', expiryTime: Timestamp.fromMillis(now - 5 * 3600000) });
+  await db.doc(`items/fresh-${user.productId}`).set({ ...base, productName: 'פריט טרי', expiryTime: Timestamp.fromMillis(now + 86400000) });
+  await login(page, user);
+  await expect(page.getByTestId('exceptions-summary')).toContainText('מחלקת בר: פריט אחד ממתין לטיפול');
+  await expect(page.locator('link[href*="family=Assistant"]')).toHaveAttribute('href', /wght@400;600;700/);
+  await page.goto('/admin');
+  await expect(page.getByRole('article', { name: 'פריט שפג, פג תוקף' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'פג תוקף (0)' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'נגמר / נזרק — פריט שפג', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: 'בחר נגמר או נזרק', exact: true })).toBeDisabled();
+  await expect(dialog.locator('input[type="radio"]:checked')).toHaveCount(0);
+  await dialog.getByRole('radio', { name: /^נזרק/ }).check();
+  await expect(dialog.getByRole('radio', { name: 'פג תוקף', exact: true })).toBeChecked();
+  await dialog.getByRole('button', { name: 'סמן כנזרק', exact: true }).click();
+  await expect(page.getByText('"פריט שפג" סומן כנזרק', { exact: true })).toBeVisible();
+  await expect(page.getByText('אין פריטים שפג תוקפם וממתינים לטיפול', { exact: true })).toBeFocused();
+  expect((await db.doc(`items/${expiredId}`).get()).data()).toMatchObject({ discarded: true, discardedQuantity: 0.5, discardReason: 'expired' });
+});
+
+test('closing an item far down a long list keeps the result on screen and focus on the next row', async ({ page }) => {
+  const user = await seed(); const now = Date.now(); const batch = db.batch();
+  for (let i = 10; i < 40; i++) batch.set(db.doc(`items/long-${i}-${user.productId}`), { businessId: user.businessId, productId: user.productId, productName: `פריט ${i}`, area: 'bar', type: 'units', amount: 1, openingTime: Timestamp.fromMillis(now - 3600000), expiryTime: Timestamp.fromMillis(now + i * 86400000), userId: user.uid, finished: false, discarded: false, isThrown: false });
+  await batch.commit(); await login(page, user);
+  for (const [width, height, closed, next] of [[390, 844, 30, 31], [1280, 800, 39, 38]]) {
+    await page.setViewportSize({ width, height });
+    await page.getByRole('button', { name: `נגמר / נזרק — פריט ${closed}`, exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('dialog').getByRole('button', { name: 'סמן כנגמר', exact: true }).press('Enter');
+    const notice = page.getByText(`"פריט ${closed}" סומן כנגמר`, { exact: true });
+    const button = page.getByRole('button', { name: `נגמר / נזרק — פריט ${next}`, exact: true });
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await expect(button).toBeFocused();
+    const top = (await page.locator('.MuiSnackbar-root').filter({ has: notice }).boundingBox())!.y;
+    const target = (await button.boundingBox())!;
+    expect(target.y + target.height).toBeLessThanOrEqual(top);
+  }
 });

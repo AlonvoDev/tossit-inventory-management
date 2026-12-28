@@ -12,11 +12,17 @@ describe('standalone portfolio demo', () => {
     await click(/כניסה כעובד/);
     expect(screen.getByRole('status')).toHaveTextContent('2');
     await click(/נגמר \/ נזרק — מיץ לימון/);
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'נזרק' }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByRole('button', { name: 'בחר נגמר או נזרק' })).toBeDisabled();
+    await user.click(dialog.getByRole('radio', { name: /^נזרק/ }));
+    const amount = dialog.getByRole('textbox', { name: 'כמות שנזרקה' });
+    await user.clear(amount);
+    await user.type(amount, '75');
+    await user.click(dialog.getByRole('button', { name: 'סמן כנזרק' }));
     await click(/לבדיקה הבאה/);
     expect(screen.getByRole('status')).toHaveTextContent('1');
     await click(/מעבר לסיכום/);
-    expect(screen.getByText(/נזרקו במשמרת 250/)).toBeVisible();
+    expect(screen.getByText(/נזרקו במשמרת 75/)).toBeVisible();
     expect(screen.getByRole('status')).toHaveTextContent('1');
     await click(/איפוס הדמו/);
     await click(/כניסה כמנהל/);
@@ -34,8 +40,8 @@ describe('standalone portfolio demo', () => {
     expect(morning.pending.map(item => item.id)).toEqual([1, 2, 4]);
   });
   it('does not count finished products as waste or re-close a batch', () => {
-    const state = resolve(resolve(start('staff'), 1, 'finished'), 1, 'discarded');
+    const state = resolve(resolve(start('staff'), 1, { action: 'finished' }), 1, { action: 'discarded', discardedAmount: 50, reason: 'expired' });
     expect(snapshot(state).discarded).toHaveLength(0);
-    expect(snapshot(resolve(state, 2, 'discarded')).pending).toHaveLength(0);
+    expect(snapshot(resolve(state, 2, { action: 'discarded', discardedAmount: 500, reason: 'expired' })).pending).toHaveLength(0);
   });
 });
