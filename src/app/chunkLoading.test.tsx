@@ -21,7 +21,7 @@ const renderRoutes = async (path: string, to = '/dashboard') => {
 };
 
 describe('lazily loaded screens', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.resetModules();
     auth.role = 'admin';
     auth.loaded = [];
@@ -33,7 +33,9 @@ describe('lazily loaded screens', () => {
     vi.doMock('../pages/AdminFridgesPage', () => ({ default: page('adminFridges') }));
     vi.doMock('../features/reports/ReportsPage', () => ({ ReportsPage: page('reports') }));
     vi.doMock('../features/settings/SettingsPage', () => ({ SettingsPage: page('settings') }));
-  });
+    // Load the route tree during fixture setup so a cold MUI import cannot consume the interaction timeout.
+    await import('./routes');
+  }, 30000);
 
   it('keeps the app mounted and offers a reload when a screen cannot load, and other screens still open', async () => {
     await renderRoutes('/admin');

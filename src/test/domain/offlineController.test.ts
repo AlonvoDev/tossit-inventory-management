@@ -11,12 +11,12 @@ const input = () => ({ operationId: 'controller-open-1', productId: 'milk', amou
 let queue: QueueStore; let name: string; let online: boolean; let uid: string;
 let catalogDays: number;
 const fail = (code: string) => Object.assign(new Error(code), { code });
-function setup() {
+function setup(requestWaitMs?: number) {
   const execute = vi.fn(async (intent: import('../../offline/queueStore').OfflineIntent) => ({ operationId: intent.input.operationId, itemId: intent.kind === 'open' ? intent.input.operationId : intent.input.itemId, state: 'synced' as const }));
   const controller = createInventoryController({ store: queue, currentScope: () => uid ? { uid, businessId: 'a' } : null,
     getActor: async () => actor, isOnline: () => online, loadCatalog: async () => ({ product: { ...product, shelfLifeDays: catalogDays } }),
     loadItem: async () => ({ id: 'existing', productName: 'Milk', type: 'kg', amount: 0.5, openingTime: Timestamp.fromMillis(1700000000000), expiryTime: Timestamp.fromMillis(1700086400000), businessId: 'a', userId: 'staff', area: 'bar', finished: false, discarded: false, isThrown: false }),
-    lookupAcknowledgement: async () => null, execute, requestWaitMs: 10,
+    lookupAcknowledgement: async () => null, execute, requestWaitMs,
   });
   return { controller, execute };
 }
@@ -169,7 +169,7 @@ describe('inventory API offline controller', () => {
     expect((await controller.project([authoritative], actor)).find(item => item.id === input().operationId)?.finishedBy).toBe('manager');
   });
   it('restarts an expired in-flight worker after timeout rather than blocking the tab forever', async () => {
-    online = true; const { controller, execute } = setup();
+    online = true; const { controller, execute } = setup(100);
     let now = Date.now(); const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
     let finish!: () => void;
     execute.mockImplementationOnce(async intent => { await new Promise<void>(resolve => { finish = resolve; }); return { operationId: intent.input.operationId, itemId: intent.input.operationId, state: 'synced' }; });
