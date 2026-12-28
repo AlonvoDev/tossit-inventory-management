@@ -350,7 +350,18 @@ test('expired stock needs an explicit choice, and a manager lands on unresolved 
   await db.doc(`items/fresh-${user.productId}`).set({ ...base, productName: 'פריט טרי', expiryTime: Timestamp.fromMillis(now + 86400000) });
   await login(page, user);
   await expect(page.getByTestId('exceptions-summary')).toContainText('מחלקת בר: פריט אחד ממתין לטיפול');
-  await expect(page.locator('link[href*="family=Assistant"]')).toHaveAttribute('href', /wght@400;600;700/);
+  // External requests are blocked. Verify actual Hebrew faces, including the heavy row heading.
+  const loadedWeights = await page.evaluate(async () => {
+    const weights = [400, 600, 700, 800];
+    return Promise.all(weights.map(async weight => {
+      const faces = await document.fonts.load(`${weight} 16px "Assistant Variable"`, 'תוקף');
+      return faces.some(face => {
+        const [min, max = min] = face.weight.split(' ').map(Number);
+        return face.status === 'loaded' && min <= weight && weight <= max;
+      });
+    }));
+  });
+  expect(loadedWeights).toEqual([true, true, true, true]);
   await page.goto('/admin');
   await expect(page.getByRole('article', { name: 'פריט שפג, פג תוקף' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'פג תוקף (0)' })).toHaveCount(0);
