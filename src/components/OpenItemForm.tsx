@@ -51,6 +51,10 @@ const OpenItemForm: React.FC<OpenItemFormProps> = ({ department, onItemAdded, di
   const [products, setProducts] = useState<Product[]>([]);
   const [fridges, setFridges] = useState<Fridge[]>([]);
   const [loading, setLoading] = useState(true);
+  const wasOffline = useRef(isOffline);
+  useEffect(() => { if (isOffline) wasOffline.current = true; }, [isOffline]);
+  const [retry, setRetry] = useState(0);
+  const [missingFridges, setMissingFridges] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [productId, setProductId] = useState('');
@@ -78,15 +82,25 @@ const OpenItemForm: React.FC<OpenItemFormProps> = ({ department, onItemAdded, di
     let cancelled = false;
     setLoading(true);
     setLoadError(null);
-    Promise.all([getBusinessProducts(businessId), getBusinessFridges(businessId)])
+    setProducts([]);
+    setFridges([]);
+    setMissingFridges(false);
+    Promise.all([getBusinessProducts(businessId), getBusinessFridges(businessId).catch(err => {
+      // A fridge is optional. Never downgrade a permission or validation error.
+      if (err?.code !== 'unavailable') throw err;
+      return null;
+    })])
       .then(([productList, fridgeList]) => {
         if (cancelled) return;
         setProducts(productList.filter(p => normalizeDepartment(p.area) === department));
-        setFridges(fridgeList.filter(f => normalizeDepartment(f.department) === department));
+        setMissingFridges(fridgeList === null);
+        setFridges((fridgeList ?? []).filter(f => normalizeDepartment(f.department) === department));
       })
       .catch(err => {
         console.error('Error loading catalog:', err);
-        if (!cancelled) setLoadError(errorMessage(err, 'טעינת רשימת המוצרים נכשלה.'));
+        if (!cancelled) setLoadError(err?.code === 'unavailable'
+          ? 'רשימת המוצרים אינה זמינה במכשיר. יש להתחבר לאינטרנט ולנסות שוב.'
+          : errorMessage(err, 'טעינת רשימת המוצרים נכשלה.'));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -94,7 +108,16 @@ const OpenItemForm: React.FC<OpenItemFormProps> = ({ department, onItemAdded, di
     return () => {
       cancelled = true;
     };
-  }, [businessId, department]);
+  }, [businessId, department, retry]);
+
+  useEffect(() => {
+    if (isOffline || !loadError) return;
+    // A failed offline load can finish after connectivity returns.
+    if (wasOffline.current) {
+      wasOffline.current = false;
+      setRetry(n => n + 1);
+    }
+  }, [isOffline, loadError]);
 
   const product = useMemo(() => products.find(p => p.id === productId), [products, productId]);
   const unit = product?.type ?? 'units';
@@ -236,13 +259,14 @@ const OpenItemForm: React.FC<OpenItemFormProps> = ({ department, onItemAdded, di
       sx={{ display: 'flex', flexDirection: 'column', minHeight: '100%' }}
     >
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pb: 2 }}>
-        {isOffline && !blockedReason && (
+        {isOffline && !blockedReason && !loadError && (
           <Alert severity="info">אין חיבור. הפריט יישמר במכשיר וישלח לשרת כשהחיבור יחזור.</Alert>
         )}
         {blockedReason && <Alert severity="warning">{blockedReason}</Alert>}
-        {loadError && <Alert severity="error">{loadError}</Alert>}
+        {loadError && <Alert severity="error" action={<Button color="inherit" onClick={() => setRetry(n => n + 1)}>נסה שוב</Button>}>{loadError}</Alert>}
 
-        <FormControl fullWidth disabled={formDisabled || loading}>
+        {missingFridges && <Alert severity="warning">רשימת המקררים אינה זמינה. אפשר לפתוח פריט ללא מקרר.</Alert>}
+        <FormControl fullWidth disabled={formDisabled || loading || !!loadError}>
           <InputLabel id="product-select-label">מוצר</InputLabel>
           <Select
             labelId="product-select-label"

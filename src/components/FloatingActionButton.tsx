@@ -14,6 +14,7 @@ import {
   Add as AddIcon,
   Close as CloseIcon,
 } from '@mui/icons-material';
+import { getBusinessProducts } from '../api/productsAPI';
 import OpenItemForm from './OpenItemForm';
 import { useAuth } from '../context/AuthContext';
 import type { Department } from '../domain/contracts';
@@ -47,6 +48,15 @@ const FloatingActionButton: React.FC<FloatingActionButtonProps> = ({
 
   // Offline opening is allowed: C3 saves the intent on the device before sending.
   const isDisabled = disabled || !profile || !user;
+
+  // ItemsList already primes fridges. Warm the same actor-scoped product
+  // cache before the first offline opening, even if the dialog never opened.
+  const businessId = profile?.businessId;
+  React.useEffect(() => {
+    if (isOffline || !businessId || !user?.uid || user.uid !== profile?.uid) return;
+    // The dialog retries and displays any error. Inventory remains usable.
+    void getBusinessProducts(businessId).catch(() => undefined);
+  }, [businessId, user?.uid, profile?.uid, profile?.role, profile?.department, isOffline]);
 
   const handleOpenModal = () => {
     if (!isDisabled) {

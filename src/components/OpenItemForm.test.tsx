@@ -48,6 +48,27 @@ describe('OpenItemForm', () => {
     vi.spyOn(crypto, 'randomUUID').mockReturnValueOnce('11111111-aaaa-bbbb-cccc-000000000001').mockReturnValueOnce('22222222-aaaa-bbbb-cccc-000000000002');
   });
 
+  it('keeps products usable without an offline fridge cache', async () => {
+    as('staff', true, true);
+    api.getBusinessFridges.mockRejectedValue({ code: 'unavailable' });
+    render(<OpenItemForm department="kitchen" />);
+    await screen.findByText(/אפשר לפתוח פריט ללא מקרר/);
+    await pick(/עוף/);
+    expect(submit()).toBeEnabled();
+  });
+
+  it('recovers a missing product cache on reconnect without reopening', async () => {
+    as('staff', true, true);
+    api.getBusinessProducts.mockRejectedValueOnce({ code: 'unavailable' });
+    const view = render(<OpenItemForm department="kitchen" />);
+    await screen.findByText(/רשימת המוצרים אינה זמינה/);
+    as('staff', true);
+    view.rerender(<OpenItemForm department="kitchen" />);
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'מוצר' })).toBeEnabled());
+    await pick(/עוף/);
+    expect(api.getBusinessProducts).toHaveBeenCalledTimes(2);
+  });
+
   it('offers only the department catalog and fridges', async () => {
     as('staff', true);
     render(<OpenItemForm department="kitchen" />);

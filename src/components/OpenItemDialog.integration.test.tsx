@@ -61,6 +61,12 @@ describe('open-item dialog while a submission is pending (UI2-R1)', () => {
     api.fridges.mockResolvedValue([]);
   });
 
+  it('warms the scoped product cache before opening a dialog', () => {
+    render(<FloatingActionButton department="bar" onItemAdded={vi.fn()} />);
+    expect(dialog()).toBeNull();
+    expect(api.products).toHaveBeenCalledWith('review-business');
+  });
+
   it.each(['escape', 'header', 'backdrop'] as const)('keeps the real form, values and intent mounted (%s)', async method => {
     let resolve!: (receipt: Receipt) => void;
     api.open.mockImplementation(() => new Promise<Receipt>(r => (resolve = r)));
