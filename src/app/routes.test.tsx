@@ -66,11 +66,11 @@ describe('AppRoutes role access', () => {
   for (const role of ['admin', 'manager', 'staff'] as const) {
     for (const id of Object.keys(ROUTE_ACCESS) as AppRouteId[]) {
       const allowed = expected[role][id];
-      it(`${role} ${allowed ? 'can' : 'cannot'} open ${ROUTE_ACCESS[id].path}`, () => {
+      it(`${role} ${allowed ? 'can' : 'cannot'} open ${ROUTE_ACCESS[id].path}`, async () => {
         authState.current = signedInAs(role);
         renderAt(ROUTE_ACCESS[id].path);
         if (allowed) {
-          expect(screen.getByText(screenName[id])).toBeInTheDocument();
+          expect(await screen.findByText(screenName[id])).toBeInTheDocument();
         } else {
           expect(screen.queryByText(screenName[id])).not.toBeInTheDocument();
           expect(screen.getByText('אין הרשאה')).toBeInTheDocument();
@@ -120,10 +120,10 @@ describe('AppRoutes identity states', () => {
     expect(screen.getByText('לא ניתן לטעון את פרטי ההרשאה')).toBeInTheDocument();
   });
 
-  it('sends a signed-in user away from public login', () => {
+  it('sends a signed-in user away from public login', async () => {
     authState.current = signedInAs('staff');
     renderAt('/login');
-    expect(screen.getByText('SCREEN:dashboard')).toBeInTheDocument();
+    expect(await screen.findByText('SCREEN:dashboard')).toBeInTheDocument();
   });
 
   it('public register page explains admin-controlled onboarding without a signup form', () => {

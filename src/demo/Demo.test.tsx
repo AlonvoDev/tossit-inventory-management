@@ -28,7 +28,10 @@ describe('standalone portfolio demo', () => {
     expect(add(initial, 0, '-5')).toBe(initial);
     const state = add(initial, 0, '150');
     expect(snapshot(state).pending).toHaveLength(2);
-    expect(snapshot({ ...state, step: 3 }).pending.map(item => item.id)).toEqual([1, 2, 4]);
+    const morning = snapshot({ ...state, step: 3 });
+    expect(morning.carried.map(item => item.id)).toEqual([1, 2]);
+    expect(morning.overnight.map(item => item.id)).toEqual([4]);
+    expect(morning.pending.map(item => item.id)).toEqual([1, 2, 4]);
   });
   it('does not count finished products as waste or re-close a batch', () => {
     const state = resolve(resolve(start('staff'), 1, 'finished'), 1, 'discarded');

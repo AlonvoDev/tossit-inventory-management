@@ -43,7 +43,11 @@ export function snapshot(state: State) {
   const open = selectItems(state.items, { mode: 'open' }, now);
   const pending = selectItems(open, { mode: 'expired' }, now);
   const discarded = selectItems(state.items, { mode: 'discarded' }, now);
-  return { now, open, pending, discarded, stage, morning: state.step === stages.length - 1 };
+  const morning = state.step === stages.length - 1;
+  const lastCheck = Date.parse(stages[stages.length - 2].at);
+  const overnight = morning ? pending.filter(item => item.expiryTime.toMillis() > lastCheck) : [];
+  const carried = pending.filter(item => item.expiryTime.toMillis() <= lastCheck);
+  return { now, open, pending, discarded, stage, morning, overnight, carried };
 }
 export function add(state: State, product: number, raw: string) {
   const ml = parseAmount(raw, 'ml');

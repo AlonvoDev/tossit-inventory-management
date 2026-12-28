@@ -1,9 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { signIn, signInWithGoogle } from '../api/authAPI';
-import { Container, Grid } from '@mui/material';
+import { Button, Container, Grid } from '@mui/material';
 import tossitLogo from '../assets/tossit-logo.png';
 import { AccessibilityMenu } from '../features/appearance/AccessibilityMenu';
+
+import { demoOrigin } from '../app/demoOrigin';
+
+const demo = demoOrigin(import.meta.env.VITE_PORTFOLIO_DEMO_URL, window.location.origin);
 
 const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -114,10 +118,16 @@ const LoginPage: React.FC = () => {
                       className="app-logo"
                     />
           </div>
-          <p className="app-description">מערכת לניהול מלאי ומעקב פריטים</p>
+          <p className="app-description">מעקב אחר תוקף מוצרים, תזכורות לצוות וסיכום חריגות למנהל</p>
         </div>
         
-        {error && <div className="error-message">{error}</div>}
+        {demo && (
+          <Button component="a" href={demo} referrerPolicy="no-referrer" variant="outlined"
+            fullWidth sx={{ mb: 2, minHeight: 48 }}>
+            התנסות ללא הרשמה · נתוני דוגמה
+          </Button>
+        )}
+        {error && <div role="alert" className="error-message">{error}</div>}
         
         <form className="login-form" onSubmit={handleEmailLogin}>
           <Grid container spacing={2}>
@@ -179,7 +189,7 @@ const LoginPage: React.FC = () => {
         </form>
         
         <div className="login-footer">
-          <p>אין לך חשבון? <Link to="/register">איך מקבלים גישה?</Link></p>
+          <p>אין לך חשבון? <Link style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44 }} to="/register">איך מקבלים גישה?</Link></p>
         </div>
         
         {isLocalhost && (

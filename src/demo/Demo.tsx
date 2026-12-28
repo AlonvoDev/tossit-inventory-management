@@ -20,7 +20,7 @@ export function Demo() {
       <Typography variant="body2" color="text.secondary">הדגמה · נתונים מדומים · ללא שליחת התראות אמיתיות</Typography>
       {role ? <Shift role={role} /> : <>
         <Typography component="h1" variant="h4" fontWeight={700}>מה נשאר פתוח בסוף המשמרת?</Typography>
-        <Typography>שני מוצרים בבר עברו את תאריך התפוגה. טפלו באחד מהם ועברו לבוקר כדי לראות מה יגיע למנהל.</Typography>
+        <Typography>שני מוצרים בבר פגו. סמנו את מיץ הלימון כנזרק ועברו לבוקר כדי לראות איזו חריגה נשארה למנהל.</Typography>
         <Button variant="contained" onClick={() => choose('staff')}>כניסה כעובד · משמרת ערב</Button>
         <Button variant="outlined" onClick={() => choose('manager')}>כניסה כמנהל · סיכום בוקר</Button>
       </>}
@@ -34,7 +34,7 @@ function Shift({ role }: { role: Role }) {
   const [product, pick] = useState(0);
   const [amount, edit] = useState('250');
   const [notice, announce] = useState('');
-  const { now, stage, morning, open, pending, discarded } = snapshot(state);
+  const { now, stage, morning, open, pending, discarded, overnight, carried } = snapshot(state);
   const selected = open.find(item => item.id === dialog);
   const valid = !!parseAmount(amount, 'ml');
   function advance(step: number) {
@@ -56,13 +56,17 @@ function Shift({ role }: { role: Role }) {
         <Typography role="status" fontWeight={700}>
           {pending.length ? 'פריטים שפג תוקפם וממתינים לטיפול: ' + pending.length : 'אין חריגות פתוחות'}
         </Typography>
-        <Typography variant="body2">
-          {pending.length ? pending.map(item => item.name).join(' · ') : 'במצב הזה לא תישלח התראה.'}
-        </Typography>
+        {!pending.length && <Typography variant="body2">אין צורך בהתראה בשעה הזו.</Typography>}
+        {!!carried.length && <Typography variant="body2">
+          {morning && 'נותרו מהערב · '}{carried.map(item => item.name).join(' · ')}
+        </Typography>}
+        {!!overnight.length && <Typography variant="body2">
+          פג תוקפם בלילה · {overnight.map(item => item.name).join(' · ')}
+        </Typography>}
         {morning ? <Typography>נזרקו במשמרת {discarded.reduce((sum, item) => sum + item.ml, 0)} מ״ל</Typography> :
           <Stack spacing={1}>
-            <Typography variant="body2">הדמיית תזכורת לעובד במשמרת. רק פריטים שעדיין פתוחים יופיעו בבדיקה הבאה.</Typography>
-            {state.step < 2 && <Button variant="outlined" onClick={() => advance(state.step + 1)}>
+            <Typography variant="body2">בכל בדיקה יוצגו רק מוצרים שפג תוקפם ועדיין מחכים לטיפול.</Typography>
+            {state.step < stages.length - 2 && <Button variant="outlined" onClick={() => advance(state.step + 1)}>
               לבדיקה הבאה · {stages[state.step + 1].time}
             </Button>}
             <Button variant="contained" onClick={() => advance(stages.length - 1)}>מעבר לסיכום המנהל · 08:00</Button>
@@ -81,7 +85,11 @@ function Shift({ role }: { role: Role }) {
     <Dialog dir="rtl" open={dialog !== null} onClose={() => show(null)} fullWidth maxWidth="xs" aria-labelledby="demo-title">
       <DialogTitle id="demo-title">{selected?.name ?? 'פתיחת פריט'}</DialogTitle>
       <DialogContent>
-        {selected ? <Typography>מה קרה ל־{selected.ml} מ״ל?</Typography> :
+        {selected ? <Stack spacing={1}>
+          {pending.some(item => item.id === selected.id) &&
+            <Alert severity="warning">פג תוקף · {stamp.format(selected.expiryTime.toMillis())}</Alert>}
+          <Typography>מה קרה ל־{selected.ml} מ״ל?</Typography>
+        </Stack> :
           <Box sx={{ display: 'grid', gap: 2, pt: 1 }}>
             <TextField select label="מוצר" value={product} onChange={e => pick(Number(e.target.value))}>
               {products.map((p, i) => <MenuItem key={p.name} value={i}>{p.name}</MenuItem>)}
