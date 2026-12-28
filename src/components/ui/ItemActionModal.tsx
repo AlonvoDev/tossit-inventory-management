@@ -93,7 +93,8 @@ export const ItemActionModal: React.FC<ItemActionModalProps> = ({
   };
 
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth dir="rtl" aria-labelledby="item-action-title">
+    <Dialog open={open} onClose={handleClose} maxWidth="xs" fullWidth dir="rtl" aria-labelledby="item-action-title"
+      sx={{ '& .MuiDialog-paper': { m: 1.5, width: 'calc(100% - 24px)', maxHeight: 'calc(100% - 24px)' } }}>
       <DialogTitle id="item-action-title" sx={{ paddingBottom: tokens.spacing.sm }}>
         <Typography component="span" sx={{ color: tokens.colors.text.primary, display: 'block', fontSize: '1.15rem', fontWeight: 700 }}>
           עדכון מצב פריט
@@ -130,14 +131,14 @@ export const ItemActionModal: React.FC<ItemActionModalProps> = ({
                     px: 1,
                     border: 1,
                     borderColor: action === 'finished' ? 'primary.main' : 'divider',
-                    borderRadius: 2,
+                    borderRadius: 1,
                     bgcolor: action === 'finished' ? tokens.colors.primaryTint : 'transparent',
                   }}
                   label={
                     <Box>
                       <Typography variant="body1" sx={{ fontWeight: 600 }}>נגמר</Typography>
                       <Typography variant="body2" sx={{ color: tokens.colors.text.muted }}>
-                        המוצר נוצל במלואו, ללא פסולת
+                        השתמשנו בכל הכמות
                       </Typography>
                     </Box>
                   }
@@ -153,14 +154,14 @@ export const ItemActionModal: React.FC<ItemActionModalProps> = ({
                     px: 1,
                     border: 1,
                     borderColor: action === 'discarded' ? 'primary.main' : 'divider',
-                    borderRadius: 2,
+                    borderRadius: 1,
                     bgcolor: action === 'discarded' ? tokens.colors.primaryTint : 'transparent',
                   }}
                   label={
                     <Box>
                       <Typography variant="body1" sx={{ fontWeight: 600 }}>נזרק</Typography>
                       <Typography variant="body2" sx={{ color: tokens.colors.text.muted }}>
-                        חלק מהמוצר או כולו נזרק לפח
+                        זרקנו חלק מהכמות או את כולה
                       </Typography>
                     </Box>
                   }
@@ -179,7 +180,7 @@ export const ItemActionModal: React.FC<ItemActionModalProps> = ({
                     inputProps={{ inputMode: itemType === 'kg' ? 'decimal' : 'numeric', dir: 'ltr', 'aria-label': 'כמות שנזרקה', enterKeyHint: 'done' }}
                   />
                   <FormControl error={fieldError?.field === 'reason'} disabled={loading}>
-                    <FormLabel id="discard-reason-label">סיבת זריקה</FormLabel>
+                    <FormLabel id="discard-reason-label" sx={{ fontWeight: 700 }}>סיבת זריקה</FormLabel>
                     <RadioGroup
                       row
                       aria-labelledby="discard-reason-label"
@@ -187,7 +188,7 @@ export const ItemActionModal: React.FC<ItemActionModalProps> = ({
                       onChange={e => update({ reason: e.target.value as DiscardReason })}
                     >
                       {DISCARD_REASONS.map(r => (
-                        <FormControlLabel key={r.value} value={r.value} control={<Radio />} label={r.label} sx={{ minHeight: 44, me: 2 }} />
+                        <FormControlLabel key={r.value} value={r.value} control={<Radio />} label={r.label} sx={{ minHeight: 44, m: 0, marginInlineEnd: 1 }} />
                       ))}
                     </RadioGroup>
                     {fieldError?.field === 'reason' && <FormHelperText>{fieldError.message}</FormHelperText>}
@@ -195,9 +196,11 @@ export const ItemActionModal: React.FC<ItemActionModalProps> = ({
                 </Box>
               )}
 
-              <Alert severity="info" sx={{ borderRadius: tokens.radius }}>
-                {action ? 'הפריט ייסגר במלואו.' : 'יש לבחור אם הפריט נגמר או נזרק.'} {action === 'discarded' ? 'הכמות שנזרקה תירשם כפסולת בדוח.' : ''}
-              </Alert>
+              {action === 'discarded' && (
+                <Typography variant="body2" color="text.secondary">
+                  הפריט ייסגר במלואו. רק הכמות שנזרקה תירשם כפחת.
+                </Typography>
+              )}
             </>
           )}
 

@@ -1,5 +1,10 @@
-import { useState } from 'react';
-import { Alert, Box, Button, Container, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from '@mui/material';
+import ArrowBack from '@mui/icons-material/ArrowBack';
+import Add from '@mui/icons-material/Add';
+import { ShiftCover, ShiftHeader } from '../components/ui/ShiftBrand';
+import { AccessibilityMenu } from '../features/appearance/AccessibilityMenu';
+import './demo.css';
 import { InventoryItemCard } from '../components/inventory/InventoryItemCard';
 import { ItemActionModal, type ItemActionConfirm } from '../components/ui/ItemActionModal';
 import { displayStatus, relativeExpiry } from '../features/presentation/inventoryDisplay';
@@ -12,21 +17,23 @@ const stamp = new Intl.DateTimeFormat('he-IL', {
 
 export function Demo() {
   const [role, choose] = useState<Role | null>(null);
-  return <Container maxWidth="sm" sx={{ py: 3, '& button': { minHeight: 46 } }}>
-    <Stack spacing={2.5}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center">
-        <Typography component="b" variant="h5" color="primary" fontWeight={800}>TossIt</Typography>
-        {role && <Button onClick={() => choose(null)}>איפוס הדמו</Button>}
-      </Stack>
-      <Typography variant="body2" color="text.secondary">הדגמה · נתונים מדומים · ללא שליחת התראות אמיתיות</Typography>
-      {role ? <Shift role={role} /> : <>
-        <Typography component="h1" variant="h4" fontWeight={700}>מה נשאר פתוח בסוף המשמרת?</Typography>
-        <Typography>שני מוצרים בבר פגו. סמנו את מיץ הלימון כנזרק ועברו לבוקר כדי לראות איזו חריגה נשארה למנהל.</Typography>
-        <Button variant="contained" onClick={() => choose('staff')}>כניסה כעובד · משמרת ערב</Button>
-        <Button variant="outlined" onClick={() => choose('manager')}>כניסה כמנהל · סיכום בוקר</Button>
-      </>}
-    </Stack>
-  </Container>;
+  return <main dir="rtl" className="shift-frame demo-frame">
+    <ShiftHeader>
+      <div className="demo-tools">
+        {role ? <Button onClick={() => choose(null)}>איפוס הדמו</Button> : <span>משמרת לדוגמה</span>}
+        <AccessibilityMenu />
+      </div>
+    </ShiftHeader>
+    {role ? <Shift role={role} /> : <ShiftCover>
+      <h1>מה נשאר פתוח בסוף המשמרת?</h1>
+      <p>בבר יש שני מוצרים שפג תוקפם. רשמו כמה מיץ לימון נזרק בערב וגלו מה נשאר למנהל לבדוק בבוקר.</p>
+      <div className="demo-choices">
+        <Button variant="contained" onClick={() => choose('staff')}>כניסה כעובד · משמרת ערב <ArrowBack /></Button>
+        <Button variant="outlined" onClick={() => choose('manager')}>כניסה כמנהל · סיכום בוקר <ArrowBack /></Button>
+      </div>
+    </ShiftCover>}
+    <small className="shift-note">נתוני הדגמה בלבד · לא נשלחות התראות אמיתיות</small>
+  </main>;
 }
 
 function Shift({ role }: { role: Role }) {
@@ -36,6 +43,12 @@ function Shift({ role }: { role: Role }) {
   const [amount, edit] = useState('250');
   const [notice, announce] = useState('');
   const { now, stage, morning, open, pending, discarded, overnight, carried } = snapshot(state);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const stock = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus(); }, [state.step]);
+  useEffect(() => {
+    if (notice && dialog === null) stock.current?.focus();
+  }, [notice, dialog]);
   const selected = open.find(item => item.id === dialog);
   const valid = !!parseAmount(amount, 'ml');
   function advance(step: number) {
@@ -54,41 +67,49 @@ function Shift({ role }: { role: Role }) {
     }
     show(null);
   }
+  const total = discarded.reduce((sum, item) => sum + (item.discardedMl ?? 0), 0);
+  const next = stages[state.step + 1];
   return <>
-    <Typography component="h1" variant="h5" fontWeight={700}>
-      {morning ? 'סיכום בוקר למנהל' : 'משמרת ערב · בר'} · {stage.time}
-    </Typography>
-    <Paper variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
-      <Stack spacing={1.5}>
-        <Typography role="status" fontWeight={700}>
-          {pending.length ? 'פריטים שפג תוקפם וממתינים לטיפול: ' + pending.length : 'אין חריגות פתוחות'}
-        </Typography>
-        {!pending.length && <Typography variant="body2">אין צורך בהתראה בשעה הזו.</Typography>}
-        {!!carried.length && <Typography variant="body2">
-          {morning && 'נותרו מהערב · '}{carried.map(item => item.name).join(' · ')}
-        </Typography>}
-        {!!overnight.length && <Typography variant="body2">
-          פג תוקפם בלילה · {overnight.map(item => item.name).join(' · ')}
-        </Typography>}
-        {morning ? <Typography>נזרקו במשמרת {discarded.reduce((sum, item) => sum + (item.discardedMl ?? 0), 0)} מ״ל</Typography> :
-          <Stack spacing={1}>
-            <Typography variant="body2">בכל בדיקה יוצגו רק מוצרים שפג תוקפם ועדיין מחכים לטיפול.</Typography>
-            {state.step < stages.length - 2 && <Button variant="outlined" onClick={() => advance(state.step + 1)}>
-              לבדיקה הבאה · {stages[state.step + 1].time}
-            </Button>}
-            <Button variant="contained" onClick={() => advance(stages.length - 1)}>מעבר לסיכום המנהל · 08:00</Button>
-          </Stack>}
-      </Stack>
-    </Paper>
-    {notice && <Alert severity="success">{notice}</Alert>}
-    <Stack direction="row" alignItems="center" justifyContent="space-between">
-      <Typography variant="h6" component="h2">מלאי הבר ({open.length})</Typography>
-      <Button variant="outlined" onClick={() => { edit('250'); pick(0); show('add'); }}>＋ פתיחת פריט</Button>
-    </Stack>
-    {open.map(item => <InventoryItemCard key={item.id} name={item.name}
-      quantity={item.ml + ' מ״ל'} status={displayStatus(item, now)}
-      expiry={stamp.format(item.expiryTime.toMillis())} opened={stamp.format(item.opened)}
-      onAction={() => show(item.id)} />)}
+    <div className="demo-shift">
+      <section className="demo-summary">
+        <div className="demo-title">
+          <h1 ref={heading} tabIndex={-1}>{morning ? 'סיכום בוקר למנהל' : 'משמרת ערב'}</h1>
+          <time dateTime={stage.at} dir="ltr">{stage.time}</time>
+        </div>
+        <p className="demo-pending" role="status" data-urgent={!!pending.length}>
+          {pending.length ? 'פג תוקף · ' + pending.length + ' לטיפול' : 'אין חריגות פתוחות'}
+        </p>
+        {!pending.length && <p>אין צורך בהתראה בשעה הזו.</p>}
+        {morning ? <>
+          {!!carried.length && <p>מהמשמרת הקודמת · {carried.map(item => item.name).join(' · ')}</p>}
+          {!!overnight.length && <p>פג תוקף בלילה · {overnight.map(item => item.name).join(' · ')}</p>}
+          <p className="demo-waste">נזרקו במשמרת {total} מ״ל</p>
+        </> : !!pending.length && <p>{pending.some(item => item.id === 1)
+          ? 'בחרו ״נגמר / נזרק״ ליד מיץ הלימון ורשמו כמה נזרק.'
+          : 'רק פריטים שעדיין ממתינים לטיפול יעברו לסיכום הבוקר.'}</p>}
+      </section>
+      <section className="demo-list" aria-labelledby="stock-title">
+        <div className="demo-list-head">
+          <h2 id="stock-title" ref={stock} tabIndex={-1}>מלאי הבר <span>({open.length})</span></h2>
+          <Button variant="contained" startIcon={<Add />} onClick={() => { edit('250'); pick(0); show('add'); }}>פתיחת פריט</Button>
+        </div>
+        {notice && <Alert severity="success" sx={{ '& .MuiAlert-icon': { ml: 1, mr: 0 } }}>{notice}</Alert>}
+        {!open.length && <p>אין פריטים פתוחים בבר.</p>}
+        {open.map(item => <InventoryItemCard key={item.id} name={item.name}
+          quantity={item.ml + ' מ״ל'} status={displayStatus(item, now)}
+          expiryRelative={relativeExpiry(item.expiryTime.toMillis(), now)}
+          expiry={stamp.format(item.expiryTime.toMillis())} opened={stamp.format(item.opened)}
+          onAction={() => show(item.id)} />)}
+      </section>
+      {!morning && <nav aria-label="המשך ההדגמה" className="demo-steps">
+        {state.step < stages.length - 2 && <Button onClick={() => advance(state.step + 1)}>
+          לבדיקה הבאה · {next.time}
+        </Button>}
+        <Button variant="outlined" onClick={() => advance(stages.length - 1)}>
+          מעבר לסיכום המנהל · 08:00 <ArrowBack fontSize="small" />
+        </Button>
+      </nav>}
+    </div>
     {selected && <ItemActionModal key={selected.id} open onClose={() => show(null)} onConfirm={close}
       itemName={selected.name} itemAmount={selected.ml} itemType="ml"
       expiredSince={displayStatus(selected, now) === 'expired'

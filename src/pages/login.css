@@ -1,0 +1,24 @@
+.login-page .shift-cover { padding-block: clamp(24px, 5vh, 64px); }
+.login-page form { display: grid; gap: 8px; }
+.login-page form label { font-weight: 700; }
+.login-page form input {
+  min-width: 0;
+  padding: 10px 12px;
+  font: inherit;
+  color: inherit;
+  background: var(--tossit-surface);
+  border: 1px solid var(--tossit-control);
+  border-radius: 6px;
+  margin-bottom: 8px;
+  min-height: 48px;
+}
+.login-help { margin-top: 6px; color: var(--tossit-text-muted); }
+.login-help a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
+@media (max-width: 740px) {
+  .login-page .shift-print { display: none; }
+  .login-page .shift-cover { padding-top: 36px; }
+}
+@media (max-width: 740px) and (min-height: 800px) {
+  .login-page .shift-print { display: block; height: 155px; }
+  .login-page .shift-cover { padding-top: 18px; }
+}

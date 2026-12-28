@@ -29,6 +29,20 @@ describe('InventoryItemCard', () => {
     expect(onAction).toHaveBeenCalled();
   });
 
+  it('preserves keyboard focus on the same batch when its layout changes', () => {
+    const row = (layout: 'stacked' | 'table') => (
+      <InventoryItemCard name="נענע" status="ok" quantity="2 יח׳" expiry="20.11, 10:00"
+        opened="15.11, 10:00" onAction={vi.fn()} layout={layout} />
+    );
+    const { rerender } = render(row('stacked'));
+    const action = screen.getByRole('button');
+    action.focus();
+    rerender(row('table'));
+    expect(action).toHaveFocus();
+    rerender(row('stacked'));
+    expect(action).toHaveFocus();
+  });
+
   it('closed items show details and no action', () => {
     render(<InventoryItemCard name="נענע" status="discarded" quantity="0.3 ק״ג" expiry="16.11, 01:30" opened="12.11, 10:00" details={['נזרק: 0.3 ק״ג · פג תוקף']} />);
     expect(screen.getByText('נזרק: 0.3 ק״ג · פג תוקף')).toBeInTheDocument();

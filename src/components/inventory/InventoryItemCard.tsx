@@ -1,6 +1,7 @@
 import React from 'react';
 import { Box, Button, Typography } from '@mui/material';
 import {
+  ChevronLeft,
   ErrorOutline as ExpiredIcon,
   Schedule as ExpiringIcon,
   CheckCircleOutline as OkIcon,
@@ -92,7 +93,7 @@ export const InventoryItemCard: React.FC<InventoryItemCardProps> = ({
   const table = layout === 'table';
 
   const nameCell = (
-    <Typography component="h3" sx={{ fontWeight: 700, fontSize: '1rem', lineHeight: 1.3, overflowWrap: 'anywhere', minWidth: 0 }}>
+    <Typography component="h3" sx={{ fontWeight: 800, fontSize: '1.0625rem', lineHeight: 1.22, overflowWrap: 'anywhere', minWidth: 0 }}>
       {name}
       {departmentName && (
         <Box
@@ -107,14 +108,14 @@ export const InventoryItemCard: React.FC<InventoryItemCardProps> = ({
   );
   const quantityText = (
     // Number + Hebrew unit read naturally in RTL; only dates/times need an LTR span.
-    <Typography component="span" sx={{ fontWeight: 700, fontSize: table ? '0.95rem' : '0.9rem', color: 'text.primary', unicodeBidi: 'plaintext' }}>
+    <Typography component="span" sx={{ fontWeight: 600, fontSize: table ? '0.95rem' : '0.9rem', color: 'text.secondary', unicodeBidi: 'plaintext' }}>
       {quantity}
     </Typography>
   );
   const whenCell = (
     <Box sx={{ textAlign: table ? 'start' : 'left', minWidth: 0 }}>
       {expiryRelative && (
-        <Typography sx={{ fontWeight: 700, fontSize: '0.95rem', lineHeight: 1.3, color: urgent ? style.fg : 'text.primary', whiteSpace: 'nowrap' }}>
+        <Typography sx={{ fontWeight: 700, fontSize: '0.95rem', lineHeight: 1.3, color: urgent ? style.fg : 'text.primary', fontVariantNumeric: 'tabular-nums' }}>
           {expiryRelative}
         </Typography>
       )}
@@ -126,14 +127,14 @@ export const InventoryItemCard: React.FC<InventoryItemCardProps> = ({
   );
   const actionCell = onAction && (
     <Button
-      variant="outlined"
+      variant="text"
       onClick={onAction}
       disabled={actionDisabled}
       title={actionHint}
       aria-label={`נגמר / נזרק — ${name}`}
-      sx={{ minHeight: 44, px: 1.25, fontSize: '0.875rem', whiteSpace: 'nowrap', borderColor: tokens.colors.lineStrong, color: 'primary.main' }}
+      sx={{ minHeight: 44, px: 0.5, fontSize: '0.9375rem', whiteSpace: 'nowrap', color: 'primary.main' }}
     >
-      נגמר / נזרק
+      נגמר / נזרק <ChevronLeft sx={{ fontSize: 17 }} />
     </Button>
   );
   const detailLines = details && details.length > 0 && (
@@ -172,7 +173,7 @@ export const InventoryItemCard: React.FC<InventoryItemCardProps> = ({
       insetInlineStart: 0,
       top: 8,
       bottom: 8,
-      width: 3,
+      width: 2,
       borderRadius: 2,
       bgcolor: style.stripe,
     },
@@ -200,7 +201,7 @@ export const InventoryItemCard: React.FC<InventoryItemCardProps> = ({
         <Box sx={cell(6)} data-cell="expiry">
           <Typography component="span" sx={{ fontSize: '0.95rem' }}><Ltr>{expiry}</Ltr></Typography>
         </Box>
-        <Box sx={{ ...cell(7), justifySelf: 'end' }}>{actionCell}</Box>
+        <Box key="action" sx={{ ...cell(7), justifySelf: 'end' }}>{actionCell}</Box>
         {detailLines && <Box sx={{ gridRow: 2, gridColumn: '1 / -1' }}>{detailLines}</Box>}
         {syncLine && <Box sx={{ gridRow: detailLines ? 3 : 2, gridColumn: '1 / -1' }}>{syncLine}</Box>}
       </Box>
@@ -214,11 +215,12 @@ export const InventoryItemCard: React.FC<InventoryItemCardProps> = ({
       data-layout="stacked"
       sx={{
         ...shell,
-        columnGap: 1.25,
+        columnGap: 0.75,
         rowGap: 0.25,
-        gridTemplateColumns: onAction ? 'minmax(0, 1fr) auto auto' : 'minmax(0, 1fr) auto',
-        gridTemplateAreas: onAction ? '"name when act" "meta when act" "times times act"' : '"name when" "meta when" "times times"',
-        px: 1.5,
+        gridTemplateColumns: onAction ? 'minmax(0, 1fr) fit-content(32%) auto' : 'minmax(0, 1fr) auto',
+        gridTemplateAreas: onAction ? '"name when act" "meta when act" "times times times"' : '"name when" "meta when" "times times"',
+        paddingInlineStart: 1.5,
+        paddingInlineEnd: 0,
         py: 1.25,
       }}
     >
@@ -242,7 +244,7 @@ export const InventoryItemCard: React.FC<InventoryItemCardProps> = ({
         </Typography>
       </Box>
       <Box sx={{ gridArea: 'when' }}>{whenCell}</Box>
-      {actionCell && <Box sx={{ gridArea: 'act', justifySelf: 'end' }}>{actionCell}</Box>}
+      {actionCell && <Box key="action" sx={{ gridArea: 'act', justifySelf: 'end' }}>{actionCell}</Box>}
       {detailLines && <Box sx={{ gridColumn: '1 / -1', mt: 0.25 }}>{detailLines}</Box>}
       {syncLine && <Box sx={{ gridColumn: '1 / -1', mt: 0.5 }}>{syncLine}</Box>}
     </Box>
