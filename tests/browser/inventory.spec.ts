@@ -374,7 +374,13 @@ test('closing an item far down a long list keeps the result on screen and focus 
     await page.setViewportSize({ width, height });
     await page.getByRole('button', { name: `נגמר / נזרק — פריט ${closed}`, exact: true }).focus();
     await page.keyboard.press('Enter');
-    await page.getByRole('dialog').getByRole('button', { name: 'סמן כנגמר', exact: true }).press('Enter');
+    const confirm = page.getByRole('dialog').getByRole('button', { name: 'סמן כנגמר', exact: true });
+    await confirm.waitFor({ timeout: 12000 }).catch(async error => {
+      // Say where the key press went: a trace is not always at hand.
+      const state = await page.evaluate(() => ({ focus: document.activeElement?.outerHTML.slice(0, 160), rows: document.querySelectorAll('article').length, layout: document.querySelector('article')?.getAttribute('data-layout'), text: document.body.innerText.slice(0, 200) }));
+      throw new Error(`Dialog did not open at ${width}px: ${JSON.stringify(state)}`, { cause: error });
+    });
+    await confirm.press('Enter');
     const notice = page.getByText(`"פריט ${closed}" סומן כנגמר`, { exact: true });
     const button = page.getByRole('button', { name: `נגמר / נזרק — פריט ${next}`, exact: true });
     await expect(notice).toBeInViewport({ ratio: 1 });
@@ -397,10 +403,12 @@ test('an unvisited screen still opens when its files become unreachable after si
       else await route.continue();
     });
     const page = await context.newPage();
-    const loaded = page.waitForEvent('requestfinished', request => /\/assets\/AdminPanel-.+\.js$/.test(request.url()));
+    const requested = new Set<string>(), finished = new Set<string>();
+    page.on('request', request => { if (request.url().includes('/assets/')) requested.add(request.url()); });
+    page.on('requestfinished', request => { if (request.url().includes('/assets/')) finished.add(request.url()); });
     await login(page, user);
-    await loaded;
-    await page.waitForLoadState('networkidle').catch(() => undefined); // Firestore may keep a connection open.
+    // The screen was never opened, yet its file and everything it needs have arrived.
+    await expect.poll(() => [...finished].some(url => /AdminPanel-.+\.js$/.test(url)) && requested.size === finished.size).toBe(true);
     assetsReachable = false;
     await page.getByRole('button', { name: 'פתיחת תפריט', exact: true }).click();
     await page.getByRole('menuitem', { name: 'ניהול', exact: true }).click();
