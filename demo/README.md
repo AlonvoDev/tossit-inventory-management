@@ -21,6 +21,7 @@ The full system uses a scheduled server function, account-scoped subscriptions a
 
 ## Verification
 
+- After `npm run build:demo`, run `npx playwright install chromium` once and `node scripts/check-portfolio-demo.mjs demo/dist`. The check follows the 75 ml discard through the morning handover, checks reset and fails on external network requests. Set `E2E_CHROMIUM_PATH` to use an existing Chromium executable.
 - Run `npm run test:run -- src/demo src/app` to exercise the scenario, role guards and demo URL policy.
 - Run `npm run build:demo` followed by `npm run preview:demo`. Check both entry points and reset. Network requests should stay on the static origin.
 - For the full app build, verify route chunks are present in the service worker precache after splitting them. Splitting reduces initial script execution. The PWA still fetches the offline assets during installation.
