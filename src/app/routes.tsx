@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Box, CircularProgress, Typography } from '@mui/material';
 import LoginPage from '../pages/LoginPage';
@@ -7,13 +7,22 @@ import NotFound from '../pages/NotFound';
 import NotAuthorized from '../pages/NotAuthorized';
 import { useAuth } from '../context/AuthContext';
 import { AppRouteId, canAccessRoute } from './access';
+import { ChunkBoundary } from './ChunkBoundary';
 
-const Dashboard = React.lazy(() => import('../pages/Dashboard'));
-const AdminPanel = React.lazy(() => import('../pages/AdminPanel'));
-const AdminUsersPage = React.lazy(() => import('../pages/AdminUsersPage'));
-const AdminFridgesPage = React.lazy(() => import('../pages/AdminFridgesPage'));
-const ReportsPage = React.lazy(() => import('../features/reports/ReportsPage').then(m => ({ default: m.ReportsPage })));
-const SettingsPage = React.lazy(() => import('../features/settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
+const load = {
+  dashboard: () => import('../pages/Dashboard'),
+  admin: () => import('../pages/AdminPanel'),
+  adminUsers: () => import('../pages/AdminUsersPage'),
+  adminFridges: () => import('../pages/AdminFridgesPage'),
+  reports: () => import('../features/reports/ReportsPage').then(m => ({ default: m.ReportsPage })),
+  settings: () => import('../features/settings/SettingsPage').then(m => ({ default: m.SettingsPage })),
+} satisfies Record<AppRouteId, () => Promise<{ default: React.ComponentType }>>;
+const Dashboard = React.lazy(load.dashboard);
+const AdminPanel = React.lazy(load.admin);
+const AdminUsersPage = React.lazy(load.adminUsers);
+const AdminFridgesPage = React.lazy(load.adminFridges);
+const ReportsPage = React.lazy(load.reports);
+const SettingsPage = React.lazy(load.settings);
 
 export const AuthLoadingScreen: React.FC = () => (
   <Box
@@ -73,7 +82,17 @@ const PublicOnly: React.FC<{ children: React.ReactElement }> = ({ children }) =>
 };
 
 export const AppRoutes = () => {
-  const { loading } = useAuth();
+  const { loading, isAuthenticated, role } = useAuth();
+  const { pathname } = useLocation();
+
+  // Once signed in, keep every screen this role can open in memory. A later network drop or deploy
+  // must not make an unvisited screen unavailable. The first render of a screen reports a failure.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    for (const id of Object.keys(load) as AppRouteId[]) {
+      if (canAccessRoute(role, id)) void load[id]().catch(() => undefined);
+    }
+  }, [isAuthenticated, role]);
 
   // Render nothing role-specific until identity and profile are resolved.
   if (loading) {
@@ -81,25 +100,27 @@ export const AppRoutes = () => {
   }
 
   return (
-    <React.Suspense fallback={<Typography role="status">טוען מסך…</Typography>}>
-      <Routes>
-        {/* Public routes */}
-        <Route path="/login" element={<PublicOnly><LoginPage /></PublicOnly>} />
-        <Route path="/register" element={<PublicOnly><RegisterPage /></PublicOnly>} />
+    <ChunkBoundary resetKey={pathname}>
+      <React.Suspense fallback={<Typography role="status">טוען מסך…</Typography>}>
+        <Routes>
+          {/* Public routes */}
+          <Route path="/login" element={<PublicOnly><LoginPage /></PublicOnly>} />
+          <Route path="/register" element={<PublicOnly><RegisterPage /></PublicOnly>} />
 
-        {/* Protected routes */}
-        <Route path="/dashboard" element={<RequireAccess route="dashboard"><Dashboard /></RequireAccess>} />
-        <Route path="/reports" element={<RequireAccess route="reports"><ReportsPage /></RequireAccess>} />
-        <Route path="/settings" element={<RequireAccess route="settings"><SettingsPage /></RequireAccess>} />
-        <Route path="/admin" element={<RequireAccess route="admin"><AdminPanel /></RequireAccess>} />
-        <Route path="/admin/users" element={<RequireAccess route="adminUsers"><AdminUsersPage /></RequireAccess>} />
-        <Route path="/admin/fridges" element={<RequireAccess route="adminFridges"><AdminFridgesPage /></RequireAccess>} />
-        <Route path="/not-authorized" element={<NotAuthorized reason="role" />} />
+          {/* Protected routes */}
+          <Route path="/dashboard" element={<RequireAccess route="dashboard"><Dashboard /></RequireAccess>} />
+          <Route path="/reports" element={<RequireAccess route="reports"><ReportsPage /></RequireAccess>} />
+          <Route path="/settings" element={<RequireAccess route="settings"><SettingsPage /></RequireAccess>} />
+          <Route path="/admin" element={<RequireAccess route="admin"><AdminPanel /></RequireAccess>} />
+          <Route path="/admin/users" element={<RequireAccess route="adminUsers"><AdminUsersPage /></RequireAccess>} />
+          <Route path="/admin/fridges" element={<RequireAccess route="adminFridges"><AdminFridgesPage /></RequireAccess>} />
+          <Route path="/not-authorized" element={<NotAuthorized reason="role" />} />
 
-        {/* Default routes */}
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
-        <Route path="*" element={<NotFound />} />
-      </Routes>
-    </React.Suspense>
+          {/* Default routes */}
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </React.Suspense>
+    </ChunkBoundary>
   );
 };

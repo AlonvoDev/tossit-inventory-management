@@ -102,6 +102,24 @@ describe('inventory API offline controller', () => {
     expect((await queue.list(actor))[0].state).toBe('synced');
     expect(await controller.open(input())).toMatchObject({ state: 'synced' });
   });
+  it.each(['internal', 'resource-exhausted', 'unknown'])('an explicit retry after %s reaches the server under the same operation ID', async code => {
+    online = true;
+    const { controller, execute } = setup();
+    execute.mockRejectedValueOnce(fail(code));
+    const close = { operationId: 'controller-close-retry', itemId: 'existing', action: 'finished' as const };
+    await expect(controller.close(close)).rejects.toMatchObject({ code });
+    expect(await controller.close(close)).toMatchObject({ operationId: close.operationId, state: 'synced' });
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(await queue.list(actor)).toMatchObject([{ operationId: close.operationId, state: 'synced' }]);
+  });
+  it('an explicit retry of a rejected operation stays failed and never duplicates it', async () => {
+    online = true;
+    const { controller, execute } = setup();
+    execute.mockRejectedValue(fail('permission-denied'));
+    await expect(controller.open(input())).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(controller.open(input())).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(await queue.list(actor)).toMatchObject([{ state: 'failed', errorCode: 'permission-denied', intent: { input: input() } }]);
+  });
   it('keeps real permission failures failed and rejects the online call', async () => {
     online = true; const { controller, execute } = setup();
     execute.mockRejectedValue(fail('permission-denied'));

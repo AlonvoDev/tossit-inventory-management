@@ -384,3 +384,26 @@ test('closing an item far down a long list keeps the result on screen and focus 
     expect(target.y + target.height).toBeLessThanOrEqual(top);
   }
 });
+
+test('an unvisited screen still opens when its files become unreachable after sign-in, without a service worker', async ({ browser }) => {
+  const user = await seed('manager');
+  const context = await browser.newContext({ baseURL: 'http://127.0.0.1:4173', locale: 'he-IL', serviceWorkers: 'block' });
+  try {
+    let assetsReachable = true;
+    await context.route('**/*', async route => {
+      const url = new URL(route.request().url());
+      const local = ['127.0.0.1', 'localhost'].includes(url.hostname) || ['data:', 'blob:'].includes(url.protocol);
+      if (!local || (!assetsReachable && url.pathname.startsWith('/assets/'))) await route.abort();
+      else await route.continue();
+    });
+    const page = await context.newPage();
+    const loaded = page.waitForEvent('requestfinished', request => /\/assets\/AdminPanel-.+\.js$/.test(request.url()));
+    await login(page, user);
+    await loaded;
+    await page.waitForLoadState('networkidle').catch(() => undefined); // Firestore may keep a connection open.
+    assetsReachable = false;
+    await page.getByRole('button', { name: 'פתיחת תפריט', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'ניהול', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'ניהול', exact: true })).toBeVisible();
+  } finally { await context.close(); }
+});

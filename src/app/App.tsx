@@ -1,6 +1,7 @@
 import React from 'react';
 import { Box } from '@mui/material';
 import { AppRoutes } from './routes';
+import { ChunkBoundary } from './ChunkBoundary';
 
 import { useAuth } from '../context/AuthContext';
 import { tokens } from './theme';
@@ -21,9 +22,11 @@ const App: React.FC = () => {
       }}
     >
       {showNavigation && (
-        <React.Suspense fallback={null}>
-          <UnifiedNavigation />
-        </React.Suspense>
+        <ChunkBoundary>
+          <React.Suspense fallback={null}>
+            <UnifiedNavigation />
+          </React.Suspense>
+        </ChunkBoundary>
       )}
       
       <Box

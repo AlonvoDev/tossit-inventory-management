@@ -79,6 +79,8 @@ export function createInventoryController(options: ControllerOptions) {
     assertScope(actor);
     if (!existing) return;
     if (inputKey(existing.intent) !== inputKey(candidate)) invalid('Operation ID already belongs to another intent');
+    // The same intent submitted again is an explicit retry: it must reach the server, not replay a stored failure.
+    if (existing.state === 'failed') await options.store.retry(actor, existing.operationId);
     return submit(existing.intent, actor);
   }
   return {
