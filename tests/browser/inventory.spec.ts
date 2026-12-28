@@ -372,6 +372,8 @@ test('closing an item far down a long list keeps the result on screen and focus 
   await batch.commit(); await login(page, user);
   for (const [width, height, closed, next] of [[390, 844, 30, 31], [1280, 800, 39, 38]]) {
     await page.setViewportSize({ width, height });
+    // Resizing swaps cards for a table and replaces the row buttons; focusing before that loses the key press.
+    await expect(page.locator('article').first()).toHaveAttribute('data-layout', width === 1280 ? 'table' : 'stacked');
     await page.getByRole('button', { name: `נגמר / נזרק — פריט ${closed}`, exact: true }).focus();
     await page.keyboard.press('Enter');
     const confirm = page.getByRole('dialog').getByRole('button', { name: 'סמן כנגמר', exact: true });
