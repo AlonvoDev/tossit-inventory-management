@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+vi.mock('../api/productsAPI', () => ({ getBusinessProducts: vi.fn().mockResolvedValue([]) }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ profile: { uid: 'u' }, user: { uid: 'u' }, isOffline: false }) }));
 vi.mock('./OpenItemForm', () => ({ default: () => <form aria-label="פתיחת פריט"><input aria-label="כמות" /></form> }));
 

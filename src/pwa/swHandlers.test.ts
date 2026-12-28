@@ -1,3 +1,5 @@
+// @vitest-environment node
+// Keep Response and Blob in the same runtime, as in a service worker.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { installWorker, WorkerScope } from './swHandlers';
 
