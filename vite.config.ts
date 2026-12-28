@@ -27,7 +27,7 @@ export default defineConfig(({ mode }) => {
         // Registration happens once, in src/app/main.tsx via virtual:pwa-register.
         injectRegister: false,
         injectManifest: {
-          globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'],
+          globPatterns: ['**/*.{js,css,html,png,svg,woff2,webmanifest}'],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         },
         includeAssets: ['icons/favicon-64.png', 'icons/apple-touch-icon.png'],
