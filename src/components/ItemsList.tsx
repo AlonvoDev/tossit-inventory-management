@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { departmentLabel } from '../app/access';
-import { Alert, Box, Button, Chip, InputAdornment, MenuItem, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, InputAdornment, MenuItem, Snackbar, TextField, Typography } from '@mui/material';
 import { Search as SearchIcon } from '@mui/icons-material';
 import { InventoryItemCard, INVENTORY_ROW_COLUMNS, INVENTORY_TABLE_MIN_WIDTH } from './inventory/InventoryItemCard';
 import { tokens } from '../app/theme';
@@ -24,6 +24,20 @@ import { useCloseItem } from '../hooks/useItemActions';
 import { useOffline } from '../offline/OfflineProvider';
 import { selectItems, ListMode } from '../features/inventory/itemSelection';
 import { errorMessage } from '../features/common/errorMessage';
+import type { SyncState } from '../domain/contracts';
+
+/** Result of the last close action. A pending result follows its queued operation, so it never goes stale. */
+type ActionNotice = { name: string } & (
+  | { kind: 'closed'; action: ItemActionConfirm['action']; operationId: string; state: SyncState }
+  | { kind: 'elsewhere' }
+);
+
+const describeNotice = (notice: ActionNotice, state: SyncState | undefined): { severity: 'success' | 'info' | 'error'; text: string } => {
+  if (notice.kind === 'elsewhere') return { severity: 'info', text: `"${notice.name}" כבר עודכן ממכשיר אחר` };
+  if (state === 'failed') return { severity: 'error', text: `העדכון של "${notice.name}" נכשל ולא נשמר בשרת` };
+  if (state === 'pending') return { severity: 'info', text: `העדכון של "${notice.name}" ממתין לשליחה לשרת ועדיין לא נשמר` };
+  return { severity: 'success', text: `"${notice.name}" סומן ${notice.action === 'finished' ? 'כנגמר' : 'כנזרק'}` };
+};
 
 interface ItemsListProps {
   areaFilter?: 'bar' | 'kitchen' | 'בר' | 'מטבח';
@@ -83,7 +97,9 @@ const ItemsList: React.FC<ItemsListProps> = ({
   // Item action dialog (finished / discarded)
   const [showActionModal, setShowActionModal] = useState(false);
   const [actionModalItem, setActionModalItem] = useState<Item | null>(null);
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<ActionNotice | null>(null);
+  // Where keyboard focus goes once a closed item's row (and the button that opened the dialog) is gone.
+  const focusAfterClose = useRef<{ closedId: string; candidates: string[] } | null>(null);
   const close = useCloseItem();
   // Durable queue state per item (C3): pending and failed are shown, never treated as synced.
   const { operations } = useOffline();
@@ -96,6 +112,7 @@ const ItemsList: React.FC<ItemsListProps> = ({
     return map;
   }, [operations]);
   const isActionLoading = close.submitting;
+  const listRef = useRef<HTMLDivElement>(null);
 
   // Fridges for filtering and name lookup
   const [fridges, setFridges] = useState<Fridge[]>([]);
@@ -176,7 +193,15 @@ const ItemsList: React.FC<ItemsListProps> = ({
     setFilteredItems(selected);
   }, [items, mode, areaFilter, nowMs, searchQuery, fridgeFilter]);
 
+  const planFocus = (closedId: string) => {
+    const ids = visibleItems.map(item => item.id!);
+    const at = ids.indexOf(closedId);
+    // Next rows first, then the previous ones from the nearest up.
+    focusAfterClose.current = { closedId, candidates: at < 0 ? ids : [...ids.slice(at + 1), ...ids.slice(0, at).reverse()] };
+  };
+
   const openActionModal = (item: Item) => {
+    focusAfterClose.current = null;
     close.reset();
     setActionNotice(null);
     setActionModalItem(item);
@@ -190,18 +215,19 @@ const ItemsList: React.FC<ItemsListProps> = ({
   };
 
   // Success is reported only for a receipt; the realtime list then reflects the server state.
-  const handleActionConfirm = async (input: ItemActionConfirm) => {
+  const handleActionConfirm = async ({ defaulted, ...input }: ItemActionConfirm) => {
     if (!actionModalItem?.id) return;
+    // The dialog's clock ticks once a minute. If the item has expired since, refuse the preselected
+    // action and refresh the clock, so the dialog asks for an explicit choice.
+    const now = Date.now();
+    if (defaulted && displayStatus(actionModalItem, now) === 'expired') {
+      setNowMs(now);
+      return;
+    }
     const receipt = await close.submit({ itemId: actionModalItem.id, ...input });
     if (!receipt) return; // error shown in the dialog; same intent is reused on retry
-    const name = actionModalItem.productName;
-    setActionNotice(
-      receipt.state === 'synced'
-        ? input.action === 'finished'
-          ? `"${name}" סומן כנגמר`
-          : `"${name}" סומן כנזרק`
-        : `העדכון של "${name}" ממתין לשליחה לשרת ועדיין לא נשמר`,
-    );
+    setActionNotice({ kind: 'closed', name: actionModalItem.productName, action: input.action, operationId: receipt.operationId, state: receipt.state });
+    planFocus(actionModalItem.id);
     setShowActionModal(false);
     setActionModalItem(null);
     onItemUpdated?.();
@@ -212,7 +238,8 @@ const ItemsList: React.FC<ItemsListProps> = ({
     if (!actionModalItem || isActionLoading) return;
     const current = items.find(i => i.id === actionModalItem.id);
     if (current && (current.finished || current.discarded || current.isThrown) && !close.alreadyClosed) {
-      setActionNotice(`"${current.productName}" כבר עודכן ממכשיר אחר`);
+      setActionNotice({ kind: 'elsewhere', name: current.productName });
+      planFocus(actionModalItem.id!);
       closeActionModal();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -241,6 +268,17 @@ const ItemsList: React.FC<ItemsListProps> = ({
   }, [filteredItems, nowMs]);
   const visibleItems =
     effectiveStatusFilter === 'all' ? filteredItems : filteredItems.filter(i => statusOf(i) === effectiveStatusFilter);
+
+  useEffect(() => {
+    const plan = focusAfterClose.current;
+    if (!plan || showActionModal || isLoading || visibleItems.some(item => item.id === plan.closedId)) return;
+    focusAfterClose.current = null;
+    // Only recover lost focus; never take it from a control the user has moved to meanwhile.
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const rows = [...(listRef.current?.querySelectorAll<HTMLElement>('[data-item-id]') ?? [])];
+    const next = plan.candidates.map(id => rows.find(row => row.dataset.itemId === id)).find(Boolean) ?? rows[0];
+    (next?.querySelector<HTMLElement>('button:not(:disabled)') ?? listRef.current?.querySelector<HTMLElement>('[data-empty-message]'))?.focus();
+  });
   const filtersActive = !!searchQuery || fridgeFilter !== 'all' || effectiveStatusFilter !== 'all';
   const clearFilters = () => {
     setSearchQuery('');
@@ -267,6 +305,20 @@ const ItemsList: React.FC<ItemsListProps> = ({
   // R3: with no department filter an admin sees both departments together; label each card then.
   const combinedScope = !areaFilter && canSeeAllDepartments;
 
+  // Managers and admins: unresolved expired items across everything the account can read. Counted from the
+  // account-scoped subscription, before the department tab, search and filters, so none of them can change it.
+  const showExceptions = mode === 'open' && (role === 'admin' || role === 'manager') && !isLoading && !error;
+  const exceptions = useMemo(() => (showExceptions ? selectItems(items, { mode: 'expired' }, nowMs) : []), [showExceptions, items, nowMs]);
+  const exceptionsText = () => {
+    const scope = canSeeAllDepartments ? 'כל המחלקות' : scopeLabel;
+    if (exceptions.length === 0) return `${scope}: אין פריטים שפג תוקפם וממתינים לטיפול`;
+    const split = canSeeAllDepartments
+      ? ` (${(['bar', 'kitchen'] as const).map(d => `${departmentLabel(d)} ${selectItems(exceptions, { mode: 'expired', department: d }, nowMs).length}`).join(' · ')})`
+      : '';
+    // Sorted by expiry, so the first has waited longest.
+    return `${scope}: ${exceptions.length === 1 ? 'פריט אחד ממתין' : `${exceptions.length} פריטים ממתינים`} לטיפול${split} · הוותיק פג ${relativeExpiry(exceptions[0].expiryTime.toMillis(), nowMs)}`;
+  };
+
   const cardFor = (item: Item) => {
     const status = statusOf(item);
     const closed = status === 'finished' || status === 'discarded';
@@ -279,29 +331,29 @@ const ItemsList: React.FC<ItemsListProps> = ({
       details.push(`נגמר ב־${formatDateTime(item.finishedAt.toMillis())}${item.finishedByName ? ` · ${item.finishedByName}` : ''}`);
     }
     return (
-      <InventoryItemCard
-        key={item.id}
-        name={item.productName}
-        status={status}
-        quantity={formatQuantity(item.amount, item.type)}
-        // V2-1: calendar-policy items show the inclusive last usable day; their expiryTime is the exclusive
-        // next-midnight boundary and must not be labelled as the expiry date. Remaining time still uses expiryTime.
-        expiry={item.lastUsableDate ? `סוף ${String(item.lastUsableDate.day).padStart(2, '0')}.${String(item.lastUsableDate.month).padStart(2, '0')}` : formatDateTime(item.expiryTime.toMillis())}
-        expiryRelative={closed ? undefined : relativeExpiry(item.expiryTime.toMillis(), nowMs)}
-        opened={formatDateTime(item.openingTime.toMillis())}
-        fridgeName={item.fridgeId ? fridgeMap[item.fridgeId] : undefined}
-        departmentName={combinedScope ? departmentLabel(item.area) ?? undefined : undefined}
-        sync={item.id ? syncByItem[item.id] : undefined}
-        details={details}
-        onAction={closed || showDiscardedOnly || showFinishedOnly ? undefined : () => openActionModal(item)}
-        actionDisabled={offShift}
-        actionHint={offShift ? 'יש להתחיל משמרת' : undefined}
-        layout={tableLayout ? 'table' : 'stacked'}
-      />
+      <div key={item.id} data-item-id={item.id}>
+        <InventoryItemCard
+          name={item.productName}
+          status={status}
+          quantity={formatQuantity(item.amount, item.type)}
+          // V2-1: calendar-policy items show the inclusive last usable day; their expiryTime is the exclusive
+          // next-midnight boundary and must not be labelled as the expiry date. Remaining time still uses expiryTime.
+          expiry={item.lastUsableDate ? `סוף ${String(item.lastUsableDate.day).padStart(2, '0')}.${String(item.lastUsableDate.month).padStart(2, '0')}` : formatDateTime(item.expiryTime.toMillis())}
+          expiryRelative={closed ? undefined : relativeExpiry(item.expiryTime.toMillis(), nowMs)}
+          opened={formatDateTime(item.openingTime.toMillis())}
+          fridgeName={item.fridgeId ? fridgeMap[item.fridgeId] : undefined}
+          departmentName={combinedScope ? departmentLabel(item.area) ?? undefined : undefined}
+          sync={item.id ? syncByItem[item.id] : undefined}
+          details={details}
+          onAction={closed || showDiscardedOnly || showFinishedOnly ? undefined : () => openActionModal(item)}
+          actionDisabled={offShift}
+          actionHint={offShift ? 'יש להתחיל משמרת' : undefined}
+          layout={tableLayout ? 'table' : 'stacked'}
+        />
+      </div>
     );
   };
 
-  const listRef = useRef<HTMLDivElement>(null);
   const tableLayout = useFitsTable(listRef);
 
   // V1: urgency groups (text headers) when every status is shown in an open list; a single
@@ -343,78 +395,111 @@ const ItemsList: React.FC<ItemsListProps> = ({
     </Box>
   );
 
+  const notice = actionNotice && describeNotice(
+    actionNotice,
+    actionNotice.kind === 'closed' ? operations.find(op => op.operationId === actionNotice.operationId)?.state ?? actionNotice.state : undefined,
+  );
+
   return (
-    <Box ref={listRef} dir="rtl" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-      {/* Controls: search + fridge on one line, compact status chips below */}
-      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-        <TextField
-          size="small"
-          placeholder="חיפוש פריט"
-          value={searchQuery}
-          onChange={e => setSearchQuery(e.target.value)}
-          sx={{ flex: '1 1 auto', minWidth: 0, maxWidth: { md: 340 }, '& .MuiInputBase-root': { minHeight: 44 } }}
-          InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
-          inputProps={{ 'aria-label': 'חיפוש פריט' }}
-        />
-        {fridges.length > 0 && (
+    // Bottom space and scroll margins keep a focused row action clear of the app bar, the result notice and the phone's bottom bar.
+    <Box
+      ref={listRef}
+      dir="rtl"
+      sx={{ display: 'flex', flexDirection: 'column', gap: 1, pb: 9, '& article button': { scrollMarginTop: '88px', scrollMarginBottom: { xs: '160px', md: '104px' } } }}
+    >
+      {showExceptions && (
+        <Typography
+          data-testid="exceptions-summary"
+          sx={{ fontSize: '0.875rem', fontWeight: 700, lineHeight: 1.4, color: exceptions.length ? 'error.main' : 'text.secondary' }}
+        >
+          {exceptionsText()}
+        </Typography>
+      )}
+      {/* Controls: search + fridge, then status chips; one line when there is room, two on phones. */}
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: 1, alignItems: 'center' }}>
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flex: { xs: '1 1 100%', md: '1 1 420px' }, minWidth: 0 }}>
           <TextField
-            select
             size="small"
-            value={fridgeFilter}
-            onChange={e => setFridgeFilter(e.target.value)}
-            SelectProps={{ inputProps: { 'aria-label': 'מקרר' } }}
-            sx={{ flex: '0 1 170px', minWidth: 0, maxWidth: '46%', '& .MuiInputBase-root': { minHeight: 44 } }}
+            placeholder="חיפוש פריט"
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            sx={{ flex: '1 1 auto', minWidth: 0, maxWidth: { md: 340 }, '& .MuiInputBase-root': { minHeight: 44 } }}
+            InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
+            inputProps={{ 'aria-label': 'חיפוש פריט' }}
+          />
+          {fridges.length > 0 && (
+            <TextField
+              select
+              size="small"
+              value={fridgeFilter}
+              onChange={e => setFridgeFilter(e.target.value)}
+              SelectProps={{ inputProps: { 'aria-label': 'מקרר' } }}
+              sx={{ flex: '0 1 170px', minWidth: 0, maxWidth: '46%', '& .MuiInputBase-root': { minHeight: 44 } }}
+            >
+              <MenuItem value="all">כל המקררים</MenuItem>
+              {fridges.map(f => (
+                <MenuItem key={f.id} value={f.id || ''}>
+                  {f.name}
+                </MenuItem>
+              ))}
+            </TextField>
+          )}
+        </Box>
+
+        {showStatusFilter && !isLoading && !error && scopeCount > 0 && (
+          <Box
+            role="group"
+            aria-label="סינון לפי מצב"
+            sx={{ display: 'flex', gap: 0.75, minWidth: 0, maxWidth: '100%', overflowX: 'auto', py: { xs: 0.5, md: 0 }, scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' } }}
           >
-            <MenuItem value="all">כל המקררים</MenuItem>
-            {fridges.map(f => (
-              <MenuItem key={f.id} value={f.id || ''}>
-                {f.name}
-              </MenuItem>
-            ))}
-          </TextField>
+            {/* "active" excludes expired items by definition, so an expired count here would always be a false zero. */}
+            {(['all', ...OPEN_STATUSES.filter(status => mode !== 'active' || status !== 'expired')] as const).map(key => {
+              const count = key === 'all' ? filteredItems.length : statusCounts[key];
+              const label = key === 'all' ? 'הכל' : STATUS_LABEL[key];
+              const selected = statusFilter === key;
+              return (
+                <Chip
+                  key={key}
+                  component="button"
+                  label={`${label} (${count})`}
+                  onClick={() => setStatusFilter(key)}
+                  variant="outlined"
+                  aria-pressed={selected}
+                  sx={{
+                    flexShrink: 0,
+                    height: 'auto',
+                    minHeight: 44, // UI1-R2: real 44px target, not only a pseudo-element hit area
+                    borderRadius: 22,
+                    fontWeight: 700,
+                    fontSize: '0.875rem',
+                    borderColor: selected ? 'primary.main' : tokens.colors.lineStrong,
+                    bgcolor: selected ? tokens.colors.primaryTint : 'transparent',
+                    color: selected ? 'primary.main' : 'text.secondary',
+                  }}
+                />
+              );
+            })}
+          </Box>
         )}
       </Box>
 
-      {showStatusFilter && !isLoading && !error && scopeCount > 0 && (
-        <Box
-          role="group"
-          aria-label="סינון לפי מצב"
-          sx={{ display: 'flex', gap: 0.75, overflowX: 'auto', py: 0.5, scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' } }}
-        >
-          {(['all', ...OPEN_STATUSES] as const).map(key => {
-            const count = key === 'all' ? filteredItems.length : statusCounts[key];
-            const label = key === 'all' ? 'הכל' : STATUS_LABEL[key];
-            const selected = statusFilter === key;
-            return (
-              <Chip
-                key={key}
-                component="button"
-                label={`${label} (${count})`}
-                onClick={() => setStatusFilter(key)}
-                variant="outlined"
-                aria-pressed={selected}
-                sx={{
-                  flexShrink: 0,
-                  height: 'auto',
-                  minHeight: 44, // UI1-R2: real 44px target, not only a pseudo-element hit area
-                  borderRadius: 22,
-                  fontWeight: 700,
-                  fontSize: '0.875rem',
-                  borderColor: selected ? 'primary.main' : tokens.colors.lineStrong,
-                  bgcolor: selected ? tokens.colors.primaryTint : 'transparent',
-                  color: selected ? 'primary.main' : 'text.secondary',
-                }}
-              />
-            );
-          })}
-        </Box>
-      )}
-
-      {actionNotice && (
-        <Alert severity="success" role="status" onClose={() => setActionNotice(null)}>
-          {actionNotice}
-        </Alert>
-      )}
+      {/* Fixed, so the result is visible from any scroll position; above the phone's bottom bar, below dialogs. */}
+      <Snackbar
+        key={actionNotice?.kind === 'closed' ? actionNotice.operationId : actionNotice?.name}
+        open={!!notice}
+        autoHideDuration={8000}
+        onClose={(_, reason) => {
+          if (reason !== 'clickaway') setActionNotice(null);
+        }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        sx={{ zIndex: theme => theme.zIndex.modal - 1, bottom: { xs: 'calc(76px + env(safe-area-inset-bottom))', md: 24 } }}
+      >
+        {notice ? (
+          <Alert severity={notice.severity} role="status" closeText="סגירת ההודעה" onClose={() => setActionNotice(null)} sx={{ boxShadow: 3, alignItems: 'center', gap: 1 }}>
+            {notice.text}
+          </Alert>
+        ) : undefined}
+      </Snackbar>
       {offShift && !showDiscardedOnly && !showFinishedOnly && (
         <Alert severity="warning" role="note">
           יש להתחיל משמרת כדי לסמן פריטים כנגמרו או כנזרקו.
@@ -434,12 +519,12 @@ const ItemsList: React.FC<ItemsListProps> = ({
         </Alert>
       ) : scopeCount === 0 ? (
         <Box sx={{ textAlign: 'center', py: 5, px: 2, borderTop: 1, borderColor: 'divider' }}>
-          <Typography sx={{ fontWeight: 700 }}>{scopeEmptyText}</Typography>
+          <Typography data-empty-message tabIndex={-1} sx={{ fontWeight: 700 }}>{scopeEmptyText}</Typography>
           <Typography variant="body2" color="text.secondary">מוצג: {scopeLabel}</Typography>
         </Box>
       ) : visibleItems.length === 0 ? (
         <Box sx={{ textAlign: 'center', py: 5, px: 2, borderTop: 1, borderColor: 'divider' }}>
-          <Typography sx={{ fontWeight: 700 }}>אין פריטים שתואמים לחיפוש או לסינון</Typography>
+          <Typography data-empty-message tabIndex={-1} sx={{ fontWeight: 700 }}>אין פריטים שתואמים לחיפוש או לסינון</Typography>
           {filtersActive && (
             <Button onClick={clearFilters} variant="outlined" sx={{ mt: 1.5, minHeight: 44 }}>
               נקה חיפוש וסינון
@@ -488,6 +573,7 @@ const ItemsList: React.FC<ItemsListProps> = ({
 
       {showActionModal && actionModalItem && (
         <ItemActionModal
+          key={actionModalItem.id} // a new item always starts with an empty draft
           open={showActionModal}
           onClose={closeActionModal}
           onConfirm={handleActionConfirm}
@@ -497,6 +583,7 @@ const ItemsList: React.FC<ItemsListProps> = ({
           loading={isActionLoading}
           error={close.error}
           closedElsewhere={close.alreadyClosed}
+          expiredSince={displayStatus(actionModalItem, nowMs) === 'expired' ? relativeExpiry(actionModalItem.expiryTime.toMillis(), nowMs) : undefined}
         />
       )}
     </Box>

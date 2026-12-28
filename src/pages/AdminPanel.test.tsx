@@ -1,10 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
 const auth = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => auth.current }));
-vi.mock('../components/ItemsList', () => ({ default: () => <div>ITEMS</div> }));
+vi.mock('../components/ItemsList', () => ({
+  default: (props: Record<string, unknown>) => <div data-testid="list" data-mode={Object.keys(props).find(key => /^show/.test(key))}>ITEMS</div>,
+}));
 vi.mock('../components/ProductManagement', () => ({ default: () => <div>PRODUCTS</div> }));
 vi.mock('../components/DiscardReport', () => ({ default: () => <div>REPORT</div> }));
 
@@ -49,5 +52,15 @@ describe('AdminPanel', () => {
     renderAs('admin');
     expect(screen.getByRole('heading', { level: 1, name: 'ניהול' })).toBeInTheDocument();
     expect(screen.queryByText('פאנל ניהול מתקדם')).not.toBeInTheDocument();
+  });
+
+  it.each(['admin', 'manager'] as const)('lands %s on unresolved expired items and keeps every other view', async role => {
+    renderAs(role);
+    expect(screen.getByRole('tab', { name: 'פג תוקף' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('list')).toHaveAttribute('data-mode', 'showExpiredOnly');
+    for (const [name, mode] of [['פעילים', 'showActiveOnly'], ['עומדים לפוג', 'showExpiringsSoon'], ['נזרקו', 'showDiscardedOnly'], ['נגמרו', 'showFinishedOnly']]) {
+      await userEvent.click(screen.getByRole('tab', { name }));
+      expect(screen.getByTestId('list')).toHaveAttribute('data-mode', mode);
+    }
   });
 });
