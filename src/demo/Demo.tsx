@@ -2,18 +2,39 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from '@mui/material';
 import ArrowBack from '@mui/icons-material/ArrowBack';
 import Add from '@mui/icons-material/Add';
-import { ShiftCover, ShiftHeader } from '../components/ui/ShiftBrand';
+import { ShiftHeader } from '../components/ui/ShiftBrand';
 import { AccessibilityMenu } from '../features/appearance/AccessibilityMenu';
 import './demo.css';
 import { InventoryItemCard } from '../components/inventory/InventoryItemCard';
 import { ItemActionModal, type ItemActionConfirm } from '../components/ui/ItemActionModal';
-import { displayStatus, relativeExpiry } from '../features/presentation/inventoryDisplay';
+import { displayStatus, formatDateTime, formatQuantity, relativeExpiry, STATUS_LABEL } from '../features/presentation/inventoryDisplay';
 import { parseAmount } from '../features/inventory/openItem';
 import { add, products, resolve, snapshot, start, stages, type Role } from './scenario';
 
-const stamp = new Intl.DateTimeFormat('he-IL', {
-  timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
-});
+function OpeningLabel() {
+  const { pending, now, stage } = snapshot(start('staff'));
+  const item = pending[0];
+  if (!item) return null;
+  const expiry = item.expiryTime.toMillis();
+  return <section className="batch-label" aria-label="תווית פתיחה לדוגמה">
+    <div className="batch-line batch-band">
+      <span>בר · תווית פתיחה</span>
+      <span>בדיקת <bdi dir="ltr">{stage.time}</bdi></span>
+    </div>
+    <div className="batch-line batch-name">
+      <h2>{item.name}</h2>
+      <span>{formatQuantity(item.ml, 'ml')}</span>
+    </div>
+    <dl>
+      <div><dt>נפתח</dt><dd dir="ltr">{formatDateTime(item.opened)}</dd></div>
+      <div><dt>תוקף</dt><dd dir="ltr">{formatDateTime(expiry)}</dd></div>
+    </dl>
+    <div className="batch-line batch-expiry">
+      <strong>{STATUS_LABEL[displayStatus(item, now)]}</strong>
+      <span>{relativeExpiry(expiry, now)}</span>
+    </div>
+  </section>;
+}
 
 export function Demo() {
   const [role, choose] = useState<Role | null>(null);
@@ -24,14 +45,17 @@ export function Demo() {
         <AccessibilityMenu />
       </div>
     </ShiftHeader>
-    {role ? <Shift role={role} /> : <ShiftCover>
-      <h1>מה נשאר פתוח בסוף המשמרת?</h1>
-      <p>בבר יש שני מוצרים שפג תוקפם. רשמו כמה מיץ לימון נזרק בערב וגלו מה נשאר למנהל לבדוק בבוקר.</p>
+    {role ? <Shift role={role} /> : <div className="demo-cover shift-intro">
+      <div>
+        <h1>מה נשאר פתוח בסוף המשמרת?</h1>
+        <p>רשמו כמה מיץ לימון נזרק בסגירה. בבוקר המנהל יראה מה עדיין מחכה לטיפול.</p>
+      </div>
+      <OpeningLabel />
       <div className="demo-choices">
         <Button variant="contained" onClick={() => choose('staff')}>כניסה כעובד · משמרת ערב <ArrowBack /></Button>
         <Button variant="outlined" onClick={() => choose('manager')}>כניסה כמנהל · סיכום בוקר <ArrowBack /></Button>
       </div>
-    </ShiftCover>}
+    </div>}
     <small className="shift-note">נתוני הדגמה בלבד · לא נשלחות התראות אמיתיות</small>
   </main>;
 }
@@ -96,9 +120,9 @@ function Shift({ role }: { role: Role }) {
         {notice && <Alert severity="success" sx={{ '& .MuiAlert-icon': { ml: 1, mr: 0 } }}>{notice}</Alert>}
         {!open.length && <p>אין פריטים פתוחים בבר.</p>}
         {open.map(item => <InventoryItemCard key={item.id} name={item.name}
-          quantity={item.ml + ' מ״ל'} status={displayStatus(item, now)}
+          quantity={formatQuantity(item.ml, 'ml')} status={displayStatus(item, now)}
           expiryRelative={relativeExpiry(item.expiryTime.toMillis(), now)}
-          expiry={stamp.format(item.expiryTime.toMillis())} opened={stamp.format(item.opened)}
+          expiry={formatDateTime(item.expiryTime.toMillis())} opened={formatDateTime(item.opened)}
           onAction={() => show(item.id)} />)}
       </section>
       {!morning && <nav aria-label="המשך ההדגמה" className="demo-steps">

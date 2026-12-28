@@ -5,6 +5,22 @@ import { Demo } from './Demo';
 import { add, resolve, snapshot, start } from './scenario';
 
 describe('standalone portfolio demo', () => {
+  it('shows the same lemon batch on the opening label and in the staff list', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    const label = screen.getByRole('region', { name: 'תווית פתיחה לדוגמה' });
+    expect(label).toHaveTextContent('מיץ לימון');
+    expect(label).toHaveTextContent('פג תוקף');
+    const dates = within(label).getAllByRole('definition').map(field => field.textContent);
+    expect(dates).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: /כניסה כעובד/ }));
+    const row = screen.getByRole('article', { name: 'מיץ לימון, פג תוקף' });
+    for (const text of ['250 מ״ל', ...dates]) {
+      expect(label.textContent).toContain(text);
+      expect(row.textContent).toContain(text);
+    }
+  });
+
   it('escalates only unresolved items and clears the simulated session', async () => {
     const user = userEvent.setup();
     render(<Demo />);

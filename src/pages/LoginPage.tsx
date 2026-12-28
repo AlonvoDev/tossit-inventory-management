@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { signIn, signInWithGoogle } from '../api/authAPI';
 import { Alert, Button } from '@mui/material';
-import { ShiftCover, ShiftHeader } from '../components/ui/ShiftBrand';
+import { ShiftHeader } from '../components/ui/ShiftBrand';
 import './login.css';
 import { AccessibilityMenu } from '../features/appearance/AccessibilityMenu';
 
@@ -108,7 +108,7 @@ const LoginPage: React.FC = () => {
   return (
     <div className="shift-frame login-page" dir="rtl">
       <ShiftHeader><AccessibilityMenu /></ShiftHeader>
-      <ShiftCover>
+      <div className="shift-intro">
         <h1>כניסה למשמרת</h1>
         <p>בדיקת תוקף, רישום פחת והעברת חריגות למנהל.</p>
         {demo && (
@@ -139,7 +139,7 @@ const LoginPage: React.FC = () => {
             {useEmulators ? 'השתמש באמולטור (פעיל)' : 'השתמש באמולטור (כבוי)'}
           </label>
         )}
-      </ShiftCover>
+      </div>
     </div>
   );
 };

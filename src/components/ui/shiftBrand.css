@@ -20,18 +20,6 @@
   font-weight: 800;
   letter-spacing: -.055em;
 }
-.shift-cover {
-  display: grid;
-  gap: clamp(36px, 8vw, 108px);
-  grid-template-columns: 1fr 1fr;
-  align-items: center;
-  padding-block: clamp(44px, 9vh, 104px);
-}
-.shift-print {
-  width: 100%;
-  border-radius: 4px;
-  display: block;
-}
 .shift-intro h1 {
   font-size: clamp(2.1rem, 4vw, 3.3rem);
   letter-spacing: -.035em;
@@ -59,17 +47,5 @@
 }
 @media (max-width: 740px) {
   .shift-header { min-height: 60px; }
-  .shift-cover {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
-    padding: 18px 0;
-    max-width: 440px;
-    margin: auto;
-  }
-  .shift-print {
-    grid-row: 1;
-    height: clamp(142px, 27svh, 235px);
-    background: #084c40;
-  }
   .shift-intro p { font-size: 1.06rem; margin: 12px 0 18px; }
 }
