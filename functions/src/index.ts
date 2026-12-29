@@ -2,10 +2,20 @@ import { initializeApp } from 'firebase-admin/app';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { firebaseUserService } from './firebaseUsers';
 import { UserOperationError } from './users';
+import { openDatedInventoryItem as writeDatedInventory } from './firebaseDatedInventory';
+import { HostingError } from './hosting/http';
 
 initializeApp();
 const service = firebaseUserService();
 const options = { region: 'us-central1', timeoutSeconds: 60, maxInstances: 5 };
+
+export const openDatedInventoryItem = onCall(options, async request => {
+  try { return await writeDatedInventory(request.auth?.uid ?? null, request.data); }
+  catch (error) {
+    if (error instanceof HostingError) throw new HttpsError(error.code as ConstructorParameters<typeof HttpsError>[0], error.code);
+    throw new HttpsError('internal', 'Inventory operation failed; retry the same operation');
+  }
+});
 
 function callableError(error: unknown): never {
   if (error instanceof UserOperationError) throw new HttpsError(error.code, error.message);
@@ -49,4 +59,8 @@ export const revokePushDevice = onCall(options, async request => {
 });
 export const getPushDeviceStatus = onCall(options, async request => {
   try { return await firebaseNotificationService().status(request.auth?.uid ?? null, request.data); } catch (error) { return pushError(error); }
+});
+
+export const sendTestPush = onCall({ ...options, secrets: ['WEB_PUSH_VAPID_PRIVATE_KEY'] }, async request => {
+  try { return await firebaseNotificationService().testPush(request.auth?.uid ?? null, request.data); } catch (error) { return pushError(error); }
 });

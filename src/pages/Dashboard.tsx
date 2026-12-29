@@ -2,11 +2,11 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
+  Button,
   Container,
   Box,
   Tab,
   Tabs,
-  Paper,
   Typography,
 
   Chip,
@@ -17,14 +17,19 @@ import {
   LocalBar as BarIcon,
   Kitchen as KitchenIcon,
   DeleteOutline as DiscardedIcon,
+  ExpandMore as ExpandIcon,
 } from '@mui/icons-material';
 // UnifiedNavigation is already rendered in App.tsx
 import ShiftButton from '../components/ShiftButton';
 import ItemsList from '../components/ItemsList';
+import ChecklistKits from '../components/inventory/ChecklistKits';
 import FloatingActionButton from '../components/FloatingActionButton';
 import type { Department } from '../domain/contracts';
 import { departmentLabel, operableDepartments, ROLE_LABELS, toAppRole } from '../app/access';
 import { startDiscardScheduler, stopDiscardScheduler } from '../services/discardScheduler';
+
+const VISUALLY_HIDDEN = { position: 'absolute', width: '1px', height: '1px', m: '-1px', p: 0, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' } as const;
+
 const Dashboard: React.FC = () => {
   const { profile, role, isOffline } = useAuth();
   const navigate = useNavigate();
@@ -35,6 +40,8 @@ const Dashboard: React.FC = () => {
     if (activeTab !== 'discarded' && !departments.includes(activeTab)) setActiveTab(departments[0] ?? 'discarded');
   }, [departments, activeTab]);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+  // Phones: checklist kits sit behind one compact button, so the list starts higher.
+  const [showKits, setShowKits] = useState(false);
   
   
   
@@ -93,7 +100,8 @@ const Dashboard: React.FC = () => {
   const ownDepartment = profile.role !== 'admin' ? departmentLabel(profile.department) : null;
 
   return (
-    <Container maxWidth="lg" disableGutters sx={{ py: { xs: 1, sm: 2 }, px: { xs: 0, sm: 1 } }}>
+    // V1: flat page — no enclosing card; on phones the opening bar is fixed at the bottom, so leave room for it.
+    <Container maxWidth="lg" disableGutters sx={{ py: { xs: 0.5, sm: 2 }, px: { xs: 0, sm: 1 }, pb: { xs: 11, md: 2 } }}>
       {/* Compact identity + shift row (was a large greeting banner) */}
       <Box
         sx={{
@@ -102,7 +110,11 @@ const Dashboard: React.FC = () => {
           justifyContent: 'space-between',
           gap: 1,
           flexWrap: 'wrap',
-          mb: 1.5,
+          mb: 0.5,
+          // Shift time beside the button instead of under it (on two short lines if needed); other messages go below.
+          '& .shift-button-container': { flex: '1 1 200px', flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', columnGap: 1 },
+          '& .shift-info, & .error-message': { flex: '1 1 100%', textAlign: 'end' },
+          '& .shift-info[role="status"]': { flex: '1 1 84px' },
         }}
       >
         <Box sx={{ minWidth: 0 }}>
@@ -118,33 +130,57 @@ const Dashboard: React.FC = () => {
         <ShiftButton />
       </Box>
 
-      <Paper variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
-        <Tabs
-          value={activeTab}
-          onChange={(_, newValue) => setActiveTab(newValue)}
-          variant="scrollable"
-          scrollButtons={false}
-          aria-label="תצוגת מלאי"
-          sx={{
-            borderBottom: 1,
-            borderColor: 'divider',
-            minHeight: 48,
-            '& .MuiTab-root': { minHeight: 48, fontWeight: 600, fontSize: '0.95rem', px: 2 },
-          }}
-        >
-          {departments.map(d => (
-            <Tab
-              key={d}
-              value={d}
-              label={departmentLabel(d)}
-              icon={d === 'bar' ? <BarIcon fontSize="small" /> : <KitchenIcon fontSize="small" />}
-              iconPosition="start"
-            />
-          ))}
-          <Tab value="discarded" label="נזרקו" icon={<DiscardedIcon fontSize="small" />} iconPosition="start" />
-        </Tabs>
+      <Box>
+        {/* One toolbar: views, checklist kits and (from md) the opening button; on phones that button is the fixed bottom bar. */}
+        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1, borderBottom: 1, borderColor: 'divider' }}>
+          <Tabs
+            value={activeTab}
+            onChange={(_, newValue) => setActiveTab(newValue)}
+            variant="scrollable"
+            scrollButtons={false}
+            aria-label="תצוגת מלאי"
+            sx={{
+              flex: '1 1 0',
+              minWidth: 0,
+              minHeight: 48,
+              '& .MuiTab-root': { minHeight: 48, fontWeight: 600, fontSize: '0.95rem', px: { xs: 1.5, sm: 2 } },
+            }}
+          >
+            {departments.map(d => (
+              <Tab
+                key={d}
+                value={d}
+                label={departmentLabel(d)}
+                icon={d === 'bar' ? <BarIcon fontSize="small" /> : <KitchenIcon fontSize="small" />}
+                iconPosition="start"
+              />
+            ))}
+            <Tab value="discarded" label="נזרקו" icon={<DiscardedIcon fontSize="small" />} iconPosition="start" />
+          </Tabs>
+          {activeTab !== 'discarded' && (
+            <>
+              <Button
+                onClick={() => setShowKits(open => !open)}
+                aria-expanded={showKits}
+                aria-controls="dashboard-kits"
+                endIcon={<ExpandIcon sx={{ transform: showKits ? 'rotate(180deg)' : 'none' }} />}
+                sx={{ display: { md: 'none' }, minHeight: 44, px: 1, flexShrink: 0, fontWeight: 600 }}
+              >
+                קיטים
+              </Button>
+              {/* Stays mounted while collapsed: it owns the kit dialogs. */}
+              <Box
+                id="dashboard-kits"
+                sx={{ display: { xs: showKits ? 'block' : 'none', md: 'block' }, flexBasis: { xs: '100%', md: 'auto' }, '& > div': { my: { xs: 0.5, md: 0 } } }}
+              >
+                <ChecklistKits department={activeTab} />
+              </Box>
+              <FloatingActionButton variant="responsive" department={activeTab} onItemAdded={handleItemAdded} />
+            </>
+          )}
+        </Box>
 
-        <Box sx={{ p: { xs: 1.5, sm: 2 } }}>
+        <Box sx={{ pt: 1 }}>
           {activeTab === 'discarded' ? (
             <>
               <Typography component="h2" sx={{ fontWeight: 700, fontSize: '1.1rem', mb: 1.5 }}>
@@ -154,18 +190,15 @@ const Dashboard: React.FC = () => {
             </>
           ) : (
             <>
-              {/* Inventory header: title + primary action, before filters and items */}
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 1.5 }}>
-                <Typography component="h2" sx={{ fontWeight: 700, fontSize: '1.1rem' }}>
-                  מלאי {departmentLabel(activeTab)}
-                </Typography>
-                <FloatingActionButton variant="inline" department={activeTab} onItemAdded={handleItemAdded} />
-              </Box>
+              {/* The selected tab already names the department on screen; the heading stays for screen readers. */}
+              <Typography component="h2" sx={VISUALLY_HIDDEN}>
+                מלאי {departmentLabel(activeTab)}
+              </Typography>
               <ItemsList areaFilter={activeTab} refreshTrigger={refreshTrigger} isOffline={isOffline} onItemUpdated={handleItemUpdated} />
             </>
           )}
         </Box>
-      </Paper>
+      </Box>
     </Container>
   );
 };

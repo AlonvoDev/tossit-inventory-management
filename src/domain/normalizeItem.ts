@@ -1,10 +1,10 @@
 import { Timestamp } from 'firebase/firestore';
 import type { Department, InventoryItem } from './contracts';
 import { invalid } from './errors';
+import { parseDatePolicy, policyDate, parseEffectiveExpiry } from './datePolicy';
 
-export function normalizeDepartment(value: unknown): Department | null {
-  return value === 'bar' || value === 'בר' ? 'bar' : value === 'kitchen' || value === 'מטבח' ? 'kitchen' : null;
-}
+import { normalizeDepartment } from './department';
+export { normalizeDepartment };
 export function departmentValues(value: Department): [Department, string] {
   return [value, value === 'bar' ? 'בר' : 'מטבח'];
 }
@@ -20,7 +20,7 @@ export function normalizeTimestamp(value: unknown): Timestamp {
 }
 export function normalizeItem(id: string, data: Record<string, unknown>): InventoryItem {
   const area = normalizeDepartment(data.area);
-  if (!area || !['kg', 'units'].includes(String(data.type)) || typeof data.amount !== 'number' || !Number.isFinite(data.amount) || data.amount <= 0) invalid('Invalid inventory item');
+  if (!area || !['kg', 'units', 'ml'].includes(String(data.type)) || typeof data.amount !== 'number' || !Number.isFinite(data.amount) || data.amount <= 0) invalid('Invalid inventory item');
   for (const key of ['productName', 'userId', 'businessId'] as const) {
     if (typeof data[key] !== 'string' || !data[key].trim()) invalid(`Invalid inventory ${key}`);
   }
@@ -31,6 +31,19 @@ export function normalizeItem(id: string, data: Record<string, unknown>): Invent
     isThrown: data.isThrown === true || data.discarded === true,
     discarded: data.discarded === true || data.isThrown === true, finished: data.finished === true,
   };
+  if (data.expiryPolicyVersion !== undefined || data.datePolicy !== undefined) {
+    if (data.expiryPolicyVersion !== 2) invalid('Unsupported expiry policy');
+    try {
+      item.expiryPolicyVersion = 2;
+      item.datePolicy = parseDatePolicy(data.datePolicy);
+      item.openingDate = policyDate(data.openingDate);
+      item.lastUsableDate = policyDate(data.lastUsableDate);
+      if (data.effectiveExpiry !== undefined) {
+        item.effectiveExpiry = parseEffectiveExpiry(data.effectiveExpiry);
+        if (item.effectiveExpiry.expiryMs !== item.expiryTime.toMillis()) invalid('Expiry receipt does not match item');
+      }
+    } catch { invalid('Invalid calendar expiry evidence'); }
+  }
   for (const key of ['productId', 'fridgeId', 'discardedBy', 'discardedByName', 'finishedBy', 'finishedByName', 'closedOperationId'] as const) {
     if (typeof data[key] === 'string') item[key] = data[key];
   }

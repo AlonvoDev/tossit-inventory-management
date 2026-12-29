@@ -45,14 +45,35 @@ service cloud.firestore {
     match /products/{id} {
       function validProduct(data) {
         return data.name is string && data.name.size() > 0
-          && canonicalArea(data.area) && data.type in ['kg', 'units']
+          && canonicalArea(data.area) && data.type in ['kg', 'units', 'ml']
           && data.shelfLifeDays is int && data.shelfLifeDays > 0;
       }
       allow read: if scoped(resource.data, resource.data.area);
       allow create: if manages(request.resource.data, request.resource.data.area) && validProduct(request.resource.data);
       allow update: if manages(resource.data, resource.data.area)
         && manages(request.resource.data, request.resource.data.area)
-        && request.resource.data.businessId == resource.data.businessId && validProduct(request.resource.data);
+        && request.resource.data.businessId == resource.data.businessId
+        && request.resource.data.type == resource.data.type && validProduct(request.resource.data);
+      allow delete: if manages(resource.data, resource.data.area);
+    }
+
+    match /inventoryKits/{id} {
+      function validKit(data) {
+        return data.keys().hasOnly(['name', 'businessId', 'area', 'revision', 'entries', 'updatedAt'])
+          && data.name is string && data.name.size() > 0 && data.name.size() <= 80
+          && canonicalArea(data.area) && data.revision is int && data.revision > 0
+          && data.entries is list && data.entries.size() > 0 && data.entries.size() <= 50
+          && data.updatedAt == request.time;
+      }
+      // Entries are untrusted configuration, parsed by the reader and revalidated against the
+      // authoritative catalog at execution. A template never grants inventory privileges.
+      allow read: if scoped(resource.data, resource.data.area);
+      allow create: if manages(request.resource.data, request.resource.data.area)
+        && validKit(request.resource.data) && request.resource.data.revision == 1;
+      allow update: if manages(resource.data, resource.data.area)
+        && request.resource.data.businessId == resource.data.businessId
+        && request.resource.data.area == resource.data.area && validKit(request.resource.data)
+        && request.resource.data.revision == resource.data.revision + 1;
       allow delete: if manages(resource.data, resource.data.area);
     }
 
@@ -103,7 +124,7 @@ service cloud.firestore {
           'userId', 'businessId', 'area', 'isThrown', 'discarded', 'finished', 'fridgeId', 'reminderSent', 'adminNotified'])
           && data.userId == request.auth.uid && canonicalArea(data.area)
           && data.amount is number && data.amount > 0
-          && (data.type == 'kg' || (data.type == 'units' && data.amount is int))
+          && (data.type == 'kg' || (data.type in ['units', 'ml'] && data.amount is int))
           && data.openingTime is timestamp && data.expiryTime is timestamp
           && data.openingTime <= request.time
           && data.isThrown == false && data.discarded == false && data.finished == false

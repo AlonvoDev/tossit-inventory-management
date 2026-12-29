@@ -4,6 +4,7 @@ import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { getAnalytics, isSupported, type Analytics } from 'firebase/analytics';
+import { readPilotConfig } from './pilotConfig';
 
 const firebaseConfig = {
   apiKey: "AIzaSyBiiuCnDXbnV8__VYt4wZRxxDFpQi73vM0",
@@ -16,13 +17,14 @@ const firebaseConfig = {
 };
 
 const localhost = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
-const emulate = localhost && (import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true'
+const pilot = import.meta.env.MODE === 'pilot';
+const emulate = !pilot && localhost && (import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true'
   || (import.meta.env.DEV && localStorage.getItem('useFirebaseEmulators') === 'true'));
 // An explicitly selected emulator environment never falls back to production.
 const app = initializeApp(emulate ? {
   ...firebaseConfig, projectId: 'demo-tossit-auth',
   authDomain: 'demo-tossit-auth.firebaseapp.com', storageBucket: 'demo-tossit-auth.appspot.com',
-} : firebaseConfig);
+} : pilot ? readPilotConfig(import.meta.env) : firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const functions = getFunctions(app, 'us-central1');
@@ -35,7 +37,7 @@ if (emulate) {
   connectStorageEmulator(storage, '127.0.0.1', 9199);
 }
 let analytics: Analytics | null = null;
-if (!emulate && typeof window !== 'undefined') {
+if (!emulate && !pilot && typeof window !== 'undefined') {
   void isSupported().then(supported => { if (supported) analytics = getAnalytics(app); }).catch(() => undefined);
 }
 export const enhancedSignIn = (email: string, password: string) => signInWithEmailAndPassword(auth, email, password);

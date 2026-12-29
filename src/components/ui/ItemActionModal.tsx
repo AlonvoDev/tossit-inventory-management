@@ -24,6 +24,8 @@ export interface ItemActionConfirm {
   action: 'finished' | 'discarded';
   discardedAmount?: number;
   reason?: DiscardReason;
+  /** Set when the user confirmed the preselected "finished" without choosing it; never valid for an expired item. */
+  defaulted?: true;
 }
 
 export interface ItemActionModalProps {
@@ -38,9 +40,13 @@ export interface ItemActionModalProps {
   error?: string | null;
   /** The batch was closed by another action: nothing more can be done here. */
   closedElsewhere?: boolean;
+  /** How long ago the item expired, e.g. "לפני 5 שעות". When set, no action is preselected. */
+  expiredSince?: string;
 }
 
-const emptyDraft: CloseDraft = { action: 'finished', amountRaw: '', reason: '' };
+/** Only what the user chose. Defaults are derived below, so they follow the item if it expires while the dialog is open. */
+type ChosenDraft = Omit<CloseDraft, 'action'> & { action: CloseDraft['action'] | '' };
+const emptyDraft: ChosenDraft = { action: '', amountRaw: '', reason: '' };
 
 export const ItemActionModal: React.FC<ItemActionModalProps> = ({
   open,
@@ -52,8 +58,12 @@ export const ItemActionModal: React.FC<ItemActionModalProps> = ({
   loading = false,
   error,
   closedElsewhere = false,
+  expiredSince,
 }) => {
-  const [draft, setDraft] = useState<CloseDraft>(emptyDraft);
+  const [chosen, setDraft] = useState<ChosenDraft>(emptyDraft);
+  const expired = expiredSince !== undefined;
+  const action = chosen.action || (expired ? '' : 'finished');
+  const reason = chosen.reason || (expired && action === 'discarded' ? 'expired' : '');
   const [fieldError, setFieldError] = useState<{ field: 'amount' | 'reason'; message: string } | null>(null);
 
   useEffect(() => {
@@ -63,19 +73,19 @@ export const ItemActionModal: React.FC<ItemActionModalProps> = ({
     }
   }, [open, itemAmount]);
 
-  const update = (patch: Partial<CloseDraft>) => {
+  const update = (patch: Partial<ChosenDraft>) => {
     setDraft(prev => ({ ...prev, ...patch }));
     setFieldError(null);
   };
 
   const handleConfirm = () => {
-    if (loading || closedElsewhere) return;
-    const result = validateClose(draft, itemType, itemAmount);
+    if (loading || closedElsewhere || !action) return;
+    const result = validateClose({ action, amountRaw: chosen.amountRaw, reason }, itemType, itemAmount);
     if (!result.ok) {
       setFieldError({ field: result.field, message: result.message });
       return;
     }
-    onConfirm({ action: draft.action, discardedAmount: result.discardedAmount, reason: result.reason });
+    onConfirm({ action, discardedAmount: result.discardedAmount, reason: result.reason, ...(chosen.action ? {} : { defaulted: true }) });
   };
 
   const handleClose = () => {
@@ -83,7 +93,8 @@ export const ItemActionModal: React.FC<ItemActionModalProps> = ({
   };
 
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth dir="rtl" aria-labelledby="item-action-title">
+    <Dialog open={open} onClose={handleClose} maxWidth="xs" fullWidth dir="rtl" aria-labelledby="item-action-title"
+      sx={{ '& .MuiDialog-paper': { m: 1.5, width: 'calc(100% - 24px)', maxHeight: 'calc(100% - 24px)' } }}>
       <DialogTitle id="item-action-title" sx={{ paddingBottom: tokens.spacing.sm }}>
         <Typography component="span" sx={{ color: tokens.colors.text.primary, display: 'block', fontSize: '1.15rem', fontWeight: 700 }}>
           עדכון מצב פריט
@@ -91,6 +102,11 @@ export const ItemActionModal: React.FC<ItemActionModalProps> = ({
         <Typography component="span" variant="body2" sx={{ color: tokens.colors.text.muted, marginTop: tokens.spacing.sm, display: 'block' }}>
           {itemName} ({itemAmount} {unitLabel(itemType)})
         </Typography>
+        {expired && (
+          <Typography component="span" variant="body2" sx={{ color: tokens.colors.danger, fontWeight: 700, display: 'block' }}>
+            פג תוקף {expiredSince}
+          </Typography>
+        )}
       </DialogTitle>
 
       <DialogContent sx={{ paddingY: tokens.spacing.lg }}>
@@ -100,9 +116,9 @@ export const ItemActionModal: React.FC<ItemActionModalProps> = ({
           ) : (
             <>
               <RadioGroup
-                value={draft.action}
+                value={action}
                 onChange={e => update({ action: e.target.value as CloseDraft['action'] })}
-                aria-label="פעולה"
+                aria-label={expired ? 'מה קרה לפריט? יש לבחור פעולה' : 'פעולה'}
               >
                 <FormControlLabel
                   value="finished"
@@ -114,15 +130,15 @@ export const ItemActionModal: React.FC<ItemActionModalProps> = ({
                     minHeight: 56,
                     px: 1,
                     border: 1,
-                    borderColor: draft.action === 'finished' ? 'primary.main' : 'divider',
-                    borderRadius: 2,
-                    bgcolor: draft.action === 'finished' ? 'rgba(15, 118, 110, 0.06)' : 'transparent',
+                    borderColor: action === 'finished' ? 'primary.main' : 'divider',
+                    borderRadius: 1,
+                    bgcolor: action === 'finished' ? tokens.colors.primaryTint : 'transparent',
                   }}
                   label={
                     <Box>
                       <Typography variant="body1" sx={{ fontWeight: 600 }}>נגמר</Typography>
                       <Typography variant="body2" sx={{ color: tokens.colors.text.muted }}>
-                        המוצר נוצל במלואו, ללא פסולת
+                        השתמשנו בכל הכמות
                       </Typography>
                     </Box>
                   }
@@ -137,26 +153,26 @@ export const ItemActionModal: React.FC<ItemActionModalProps> = ({
                     minHeight: 56,
                     px: 1,
                     border: 1,
-                    borderColor: draft.action === 'discarded' ? 'primary.main' : 'divider',
-                    borderRadius: 2,
-                    bgcolor: draft.action === 'discarded' ? 'rgba(15, 118, 110, 0.06)' : 'transparent',
+                    borderColor: action === 'discarded' ? 'primary.main' : 'divider',
+                    borderRadius: 1,
+                    bgcolor: action === 'discarded' ? tokens.colors.primaryTint : 'transparent',
                   }}
                   label={
                     <Box>
                       <Typography variant="body1" sx={{ fontWeight: 600 }}>נזרק</Typography>
                       <Typography variant="body2" sx={{ color: tokens.colors.text.muted }}>
-                        חלק מהמוצר או כולו נזרק לפח
+                        זרקנו חלק מהכמות או את כולה
                       </Typography>
                     </Box>
                   }
                 />
               </RadioGroup>
 
-              {draft.action === 'discarded' && (
+              {action === 'discarded' && (
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: tokens.spacing.md }}>
                   <Input
                     label={`כמות שנזרקה (${unitLabel(itemType)})`}
-                    value={draft.amountRaw}
+                    value={chosen.amountRaw}
                     onChange={e => update({ amountRaw: e.target.value })}
                     disabled={loading}
                     error={fieldError?.field === 'amount'}
@@ -164,15 +180,15 @@ export const ItemActionModal: React.FC<ItemActionModalProps> = ({
                     inputProps={{ inputMode: itemType === 'kg' ? 'decimal' : 'numeric', dir: 'ltr', 'aria-label': 'כמות שנזרקה', enterKeyHint: 'done' }}
                   />
                   <FormControl error={fieldError?.field === 'reason'} disabled={loading}>
-                    <FormLabel id="discard-reason-label">סיבת זריקה</FormLabel>
+                    <FormLabel id="discard-reason-label" sx={{ fontWeight: 700 }}>סיבת זריקה</FormLabel>
                     <RadioGroup
                       row
                       aria-labelledby="discard-reason-label"
-                      value={draft.reason}
+                      value={reason}
                       onChange={e => update({ reason: e.target.value as DiscardReason })}
                     >
                       {DISCARD_REASONS.map(r => (
-                        <FormControlLabel key={r.value} value={r.value} control={<Radio />} label={r.label} sx={{ minHeight: 44, me: 2 }} />
+                        <FormControlLabel key={r.value} value={r.value} control={<Radio />} label={r.label} sx={{ minHeight: 44, m: 0, marginInlineEnd: 1 }} />
                       ))}
                     </RadioGroup>
                     {fieldError?.field === 'reason' && <FormHelperText>{fieldError.message}</FormHelperText>}
@@ -180,9 +196,11 @@ export const ItemActionModal: React.FC<ItemActionModalProps> = ({
                 </Box>
               )}
 
-              <Alert severity="info" sx={{ borderRadius: tokens.radius }}>
-                הפריט ייסגר במלואו. {draft.action === 'discarded' ? 'הכמות שנזרקה תירשם כפסולת בדוח.' : ''}
-              </Alert>
+              {action === 'discarded' && (
+                <Typography variant="body2" color="text.secondary">
+                  הפריט ייסגר במלואו. רק הכמות שנזרקה תירשם כפחת.
+                </Typography>
+              )}
             </>
           )}
 
@@ -200,8 +218,8 @@ export const ItemActionModal: React.FC<ItemActionModalProps> = ({
         </Button>
         {!closedElsewhere && (
           // Not using the shared Button's `loading` (it replaces the label with a generic "טוען...").
-          <Button onClick={handleConfirm} variant="contained" disabled={loading} sx={{ minHeight: 44, flex: 1 }}>
-            {loading ? 'שולח...' : draft.action === 'finished' ? 'סמן כנגמר' : 'סמן כנזרק'}
+          <Button onClick={handleConfirm} variant="contained" disabled={loading || !action} sx={{ minHeight: 44, flex: 1 }}>
+            {loading ? 'שולח...' : !action ? 'בחר נגמר או נזרק' : action === 'finished' ? 'סמן כנגמר' : 'סמן כנזרק'}
           </Button>
         )}
       </DialogActions>

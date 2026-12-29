@@ -16,7 +16,7 @@ vi.mock('../context/AuthContext', () => ({
 }));
 vi.mock('../api/productsAPI', () => ({ getBusinessProducts: api.products }));
 vi.mock('../api/fridgesAPI', () => ({ getBusinessFridges: api.fridges }));
-vi.mock('../api/inventoryOperations', () => ({ openInventoryItem: api.open }));
+vi.mock('../api/inventoryOperations', () => ({ openInventoryItem: api.open, isDatePolicyPersistenceEnabled: () => false }));
 
 import FloatingActionButton from './FloatingActionButton';
 
@@ -59,6 +59,12 @@ describe('open-item dialog while a submission is pending (UI2-R1)', () => {
       { id: 'review-product', name: 'פריט בדיקה', type: 'units', shelfLifeDays: 2, area: 'bar', businessId: 'review-business' },
     ]);
     api.fridges.mockResolvedValue([]);
+  });
+
+  it('warms the scoped product cache before opening a dialog', () => {
+    render(<FloatingActionButton department="bar" onItemAdded={vi.fn()} />);
+    expect(dialog()).toBeNull();
+    expect(api.products).toHaveBeenCalledWith('review-business');
   });
 
   it.each(['escape', 'header', 'backdrop'] as const)('keeps the real form, values and intent mounted (%s)', async method => {

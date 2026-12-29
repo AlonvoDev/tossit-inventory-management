@@ -1,9 +1,12 @@
 import React from 'react';
 import { Box } from '@mui/material';
 import { AppRoutes } from './routes';
-import UnifiedNavigation from '../components/UnifiedNavigation';
+import { ChunkBoundary } from './ChunkBoundary';
+
 import { useAuth } from '../context/AuthContext';
 import { tokens } from './theme';
+
+const UnifiedNavigation = React.lazy(() => import('../components/UnifiedNavigation'));
 
 const App: React.FC = () => {
   // Navigation only for a resolved, active profile; never during loading or for accounts without access.
@@ -18,7 +21,13 @@ const App: React.FC = () => {
         direction: 'rtl',
       }}
     >
-      {showNavigation && <UnifiedNavigation />}
+      {showNavigation && (
+        <ChunkBoundary>
+          <React.Suspense fallback={null}>
+            <UnifiedNavigation />
+          </React.Suspense>
+        </ChunkBoundary>
+      )}
       
       <Box
         component="main"

@@ -1,0 +1,12 @@
+{
+  "firestore": { "rules": "firestore.rules", "indexes": "firestore.indexes.json" },
+  "hosting": {
+    "site": "tossit-iphone-pilot",
+    "public": "dist",
+    "ignore": ["firebase.pilot.json", "**/.*", "**/node_modules/**"],
+    "headers": [
+      { "source": "/service-worker.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+    ],
+    "rewrites": [{ "source": "**", "destination": "/index.html" }]
+  }
+}

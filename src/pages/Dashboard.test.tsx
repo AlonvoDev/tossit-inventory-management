@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import userEvent from '@testing-library/user-event';
 
+vi.mock('../components/inventory/ChecklistKits', () => ({ default: (p: { department: string }) => <div>KITS:{p.department}</div> }));
 const auth = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => auth.current }));
 vi.mock('../components/ItemsList', () => ({
@@ -50,7 +52,7 @@ describe('Dashboard', () => {
     expect(screen.getByRole('tab', { name: /מטבח/ })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /^בר$/ })).not.toBeInTheDocument();
     expect(screen.getByText('ITEMS:kitchen')).toBeInTheDocument();
-    expect(screen.getByText('פתיחת פריט:kitchen:inline')).toBeInTheDocument();
+    expect(screen.getByText('פתיחת פריט:kitchen:responsive')).toBeInTheDocument();
     expect(screen.getByText('מטבח', { selector: '.MuiChip-label' })).toBeInTheDocument();
   });
 
@@ -58,7 +60,7 @@ describe('Dashboard', () => {
     as('staff', 'bar');
     renderDashboard();
     expect(screen.queryByRole('tab', { name: /מטבח/ })).not.toBeInTheDocument();
-    const open = screen.getByText('פתיחת פריט:bar:inline');
+    const open = screen.getByText('פתיחת פריט:bar:responsive');
     const list = screen.getByText('ITEMS:bar');
     expect(open.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText(/פריטים פעילים|נזרק היום/)).not.toBeInTheDocument();
@@ -69,6 +71,25 @@ describe('Dashboard', () => {
     renderDashboard();
     expect(screen.getByRole('tab', { name: /בר/ })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /מטבח/ })).toBeInTheDocument();
+  });
+
+  it('keeps checklist kits one tap away, before the list, and mounted while collapsed', async () => {
+    as('staff', 'bar');
+    renderDashboard();
+    const kits = screen.getByText('KITS:bar');
+    const toggle = screen.getByRole('button', { name: 'קיטים' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toContainElement(kits);
+    expect(kits.compareDocumentPosition(screen.getByText('ITEMS:bar')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('KITS:bar')).toBe(kits);
+  });
+
+  it('keeps the department heading for screen readers', () => {
+    as('staff', 'bar');
+    renderDashboard();
+    expect(screen.getByRole('heading', { level: 2, name: 'מלאי בר' })).toBeInTheDocument();
   });
 
   it('has no development tools (self-promotion, sample data)', () => {

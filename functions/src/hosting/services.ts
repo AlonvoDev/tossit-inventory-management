@@ -1,4 +1,5 @@
 import { getAuth } from 'firebase-admin/auth';
+import { openDatedInventoryItem } from '../firebaseDatedInventory';
 import { firebaseUserService } from '../firebaseUsers';
 import { firebaseNotificationService } from '../firebaseNotifications';
 import { israelSlot } from '../notifications';
@@ -16,6 +17,7 @@ export function hostingServices(env: Record<string,string | undefined> = process
       ensureHostingAdmin(env);
       const data = input && typeof input === 'object' && !Array.isArray(input) ? input as Record<string,unknown> : {};
       switch (name) {
+        case 'openDatedInventoryItem': return openDatedInventoryItem(uid, input);
         case 'createEmployee': return { uid: await firebaseUserService().create(uid, input) };
         case 'updateEmployee':
         case 'deactivateEmployee': {
@@ -27,6 +29,7 @@ export function hostingServices(env: Record<string,string | undefined> = process
         }
         case 'upsertPushDevice': return firebaseNotificationService().register(uid,input);
         case 'revokePushDevice': return firebaseNotificationService().revoke(input,uid);
+        case 'sendTestPush': return firebaseNotificationService().testPush(uid,input);
         case 'getPushDeviceStatus': return firebaseNotificationService().status(uid,input);
       }
     },

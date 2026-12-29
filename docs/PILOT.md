@@ -101,3 +101,7 @@ precache; 12 precached build files.
 Run only after the owner-approved deployment in docs/RELEASE.md. One shift with 1 admin and 2 staff
 on their own phones: open real items, finish/discard, one offline period, evening reminders, next
 morning summary, discard report review. Record issues with device, time and screenshot.
+
+## Isolated deployed pilot — 2026-12-27
+
+Site: https://tossit-iphone-pilot.web.app . Remote synthetic-user checks now pass for login, department access, authoritative dated writes, editable kit execution offline/reload/replay, expired-only discard, one worker and dark mode. See [the deployed pilot handoff](handoff/PILOT_DEPLOYED_2026-12-27.md) for exact provider versions and evidence. These are additional remote Chromium checks, not physical-phone or real-business results. The device checklists above remain NOT RUN until Alon performs them. Use only the demo accounts/data; example shelf lives are not business food-safety policy.

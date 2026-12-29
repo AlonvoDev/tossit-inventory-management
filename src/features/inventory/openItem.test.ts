@@ -45,3 +45,8 @@ describe('opening rules', () => {
     expect(b.openedAtMs).toBe(2000);
   });
 });
+
+it('accepts whole milliliters without applying the units count or kg decimal limits', () => {
+  expect(parseAmount('25000', 'ml')).toBe(25000);
+  for (const value of ['0', '1.5', '1e3', '1000001']) expect(parseAmount(value, 'ml')).toBeNull();
+});

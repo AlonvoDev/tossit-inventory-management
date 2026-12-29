@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { deleteDoc, doc, getDoc, setDoc, setLogLevel, type Firestore } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, setDoc, setLogLevel, Timestamp, type Firestore } from 'firebase/firestore';
 import { openInventoryItem, closeInventoryItem } from '../../api/inventoryOperations';
 import { offlineStore } from '../../offline/storage';
 import { setOfflineActor } from '../../offline/runtime';
@@ -32,6 +32,18 @@ beforeEach(async () => {
   });
 });
 describe('inventory operations against real Firestore rules', () => {
+  it('rejects direct client calendar writes but allows audited closing of server-created v2 records', async () => {
+    const { itemId } = await openInventoryItem(input());
+    const raw = (await getDoc(doc(state.db, 'items', itemId))).data()!;
+    const metadata = { expiryPolicyVersion: 2, datePolicy: { version: 2, usageDays: 1 },
+      openingDate: { year: 2023, month: 11, day: 15 }, lastUsableDate: { year: 2023, month: 11, day: 15 } };
+    await expect(setDoc(doc(state.db, 'items/direct-forged-policy'), { ...raw, ...metadata })).rejects.toMatchObject({ code: 'permission-denied' });
+    await env.withSecurityRulesDisabled(async context => {
+      await setDoc(doc(context.firestore(), 'items/server-policy-record'), { ...raw, ...metadata });
+    });
+    await closeInventoryItem({ operationId: 'close-policy-v2', itemId: 'server-policy-record', action: 'finished' });
+    expect((await getDoc(doc(state.db, 'items/server-policy-record'))).data()).toMatchObject({ finished: true, ...metadata });
+  });
   it('acknowledges catalog-derived kg creation and retries without creating another batch', async () => {
     const first = await openInventoryItem(input());
     expect(first).toEqual({ operationId: 'opening-test-1', itemId: 'opening-test-1', state: 'synced' });
@@ -147,6 +159,30 @@ describe('legacy API compatibility and scoped reports', () => {
   });
 });
 
+describe('discard report department identity', () => {
+  it('separates same-name legacy products by department, preserves units and normalizes Hebrew areas', async () => {
+    await env.withSecurityRulesDisabled(async context => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'users/staff'), { role: 'admin', businessId: 'a', department: 'bar', isOnShift: true, email: 'staff@example.test', fullName: 'Admin' });
+      const base = { productName: 'לימון', businessId: 'a', userId: 'staff', type: 'kg', amount: 1,
+        openingTime: Timestamp.fromMillis(1700000000000), expiryTime: Timestamp.fromMillis(1700086400000),
+        discarded: true, isThrown: true, finished: false, discardedAt: Timestamp.fromMillis(1700090000000), discardReason: 'damaged' };
+      await setDoc(doc(db, 'items/report-bar'), { ...base, area: 'bar', discardedQuantity: 0.25 });
+      await setDoc(doc(db, 'items/report-bar-he'), { ...base, area: 'בר', discardedQuantity: 0.75 });
+      await setDoc(doc(db, 'items/report-kitchen'), { ...base, area: 'kitchen', discardedQuantity: 0.5 });
+      await setDoc(doc(db, 'items/report-units'), { ...base, area: 'bar', type: 'units', amount: 2, discardedQuantity: 2 });
+      await setDoc(doc(db, 'items/report-foreign'), { ...base, businessId: 'b', area: 'bar', discardedQuantity: 100 });
+    });
+    const { getDiscardReport } = await import('../../api/firestoreAPI');
+    const report = await getDiscardReport('a');
+    expect(report).toHaveLength(3);
+    expect(report.find(row => row.area === 'bar' && row.type === 'kg')).toMatchObject({ totalQuantity: 1, discardCount: 2, averageQuantity: 0.5 });
+    expect(report.find(row => row.area === 'kitchen')).toMatchObject({ type: 'kg', totalQuantity: 0.5, discardCount: 1 });
+    expect(report.find(row => row.type === 'units')).toMatchObject({ area: 'bar', totalQuantity: 2 });
+    expect(await getDiscardReport('a', undefined, undefined, 'expired')).toEqual([]);
+  });
+});
+
 describe('catalog mutations and actual category collection', () => {
   async function manager(role = 'manager') {
     await env.withSecurityRulesDisabled(async context => {
@@ -258,4 +294,15 @@ describe('connected durable offline API', () => {
       expect(snapshots.slice(before).every(items => !items.includes('kitchen'))).toBe(true);
     } finally { stop(); }
   });
+});
+
+it('creates, closes and reports ml independently from count and weight', async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'products/liquid'), { name: 'Juice', businessId: 'a', area: 'bar', type: 'ml', shelfLifeDays: 2 });
+  });
+  await openInventoryItem({ ...input(), operationId: 'liquid-open', productId: 'liquid', amount: 250 });
+  await closeInventoryItem({ operationId: 'liquid-close', itemId: 'liquid-open', action: 'discarded', reason: 'expired', discardedAmount: 125 });
+  const { getDiscardReport } = await import('../../api/firestoreAPI');
+  expect(await getDiscardReport('a')).toEqual([expect.objectContaining({ type: 'ml', totalQuantity: 125, averageQuantity: 125 })]);
+  await expect(openInventoryItem({ ...input(), operationId: 'fractional-liquid', productId: 'liquid', amount: 0.5 })).rejects.toThrow();
 });

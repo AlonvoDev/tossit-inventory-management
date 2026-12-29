@@ -1,0 +1,51 @@
+.shift-frame {
+  width: min(100%, 1032px);
+  margin-inline: auto;
+  padding: 0 12px 28px;
+  font-size: 1rem;
+}
+.shift-header, .shift-brand {
+  display: flex;
+  align-items: center;
+}
+.shift-header {
+  min-height: 68px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--tossit-line);
+}
+.shift-brand {
+  gap: 7px;
+  color: var(--tossit-primary);
+  font-size: 1.85rem;
+  font-weight: 800;
+  letter-spacing: -.055em;
+}
+.shift-intro h1 {
+  font-size: clamp(2.1rem, 4vw, 3.3rem);
+  letter-spacing: -.035em;
+  line-height: 1.04;
+  font-weight: 800;
+  margin: 0;
+  text-wrap: balance;
+}
+.shift-intro p {
+  color: var(--tossit-text-muted);
+  margin: 16px 0 26px;
+  line-height: 1.48;
+  font-size: 1.16rem;
+}
+.shift-intro .MuiButton-root {
+  min-height: 50px;
+  font-size: 1.05rem;
+  border-radius: 6px;
+}
+.shift-frame .shift-note {
+  display: block;
+  font-size: .875rem;
+  color: var(--tossit-text-muted);
+  margin: 14px 0 0;
+}
+@media (max-width: 740px) {
+  .shift-header { min-height: 60px; }
+  .shift-intro p { font-size: 1.06rem; margin: 12px 0 18px; }
+}

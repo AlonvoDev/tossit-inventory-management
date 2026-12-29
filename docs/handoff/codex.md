@@ -1,8 +1,80 @@
 # Codex handoff
-Branch: codex/tossit-core
-Task / bounded subtask: approved UI1–UI3/security production rollout
-Status: merged and deployed; main CI and unsigned live smoke PASS; owner/phone/staff pilot NOT RUN.
+Branch: codex/tossit-core (S1a integrated through PR4)
+Task / bounded subtask: S1a scan lifecycle and server transport seam
+Status: S1a integrated; all4source/PR CI jobs PASS; Claude V1/dark mode independent; server/provider and date-policy work pending; no live deployment.
 Last confirmed released code SHA: 15788028fffb90d4e057259a7169ab51a2c4b52e (main merge; later evidence-only commits may follow)
+
+## S1a integration verified — 2026-11-25
+
+Source e11019023d77ce59abd221ae4596da86a8db1f5f published and remote-verified on codex/tossit-scan-lifecycle. All4PR CI jobs succeeded in run45653946539: build-and-unit, firebase-emulators, neon-host and browser. PR4 merged normally into core at848772f2651fccf85a21bbfff81469bb2c874a25; merged tree matches the locally verified source tree. The approved V0 review/V1 dark-mode instructions are included as documentation only. No Claude presentation/source files changed.
+
+Evidence: https://github.com/AlonvoDev/tossit-inventory-management/pull/4 and https://github.com/AlonvoDev/tossit-inventory-management/actions/runs/45653946539 . This subsequent handoff update records observed results only; later core/doc reruns are separate from that verified source/PR run. Local evidence before publication:445 full client tests, then final19 lifecycle tests and TypeScript/changed-file lint after the extra context guard; CI then verified the complete final source.
+
+GitHub rejected a multi-entry tree request with an internal MCP error. Rebuilt the same unreferenced tree one entry at a time, verified its exact expected SHA, then created one commit/branch and verified its remote head. No partial application checkpoint or force-push was required. Main/live remains unchanged. Claude may merge the latest core at a safe boundary; S1a is a transport seam with safe lifecycle, not a working provider/backend route. Real image/model accuracy, target-device camera/HEIC checks and explicit day-only/label-time policy remain NOT RUN or unresolved as documented.
+
+## S1a — cancellable scoped scan lifecycle, 2026-11-25
+
+Alon relayed V1/dark-mode kickoff to Claude and asked Codex to continue. Added createDateScanController and bounded Hebrew errors under src/features/dateScan. Scope/source/request identity is captured per scan, checked before dispatch and before exposing a result. Cancel/replacement/dispose settles promptly even when transport ignores abort; timeout aborts and releases timers/listeners; old results cannot overwrite a new scan. refreshContext clears ready results on account/business changes and aborts in-flight scans offline. No automatic retries, photo persistence, confirmation or inventory writes. Blob MIME/size checks are client UX only, not server image validation.
+
+DATE_SCAN_TRANSPORT.md documents observable store/transport API, React/auth/StrictMode cleanup, image-preview ownership, server Auth/scope/quota requirements and the current32768-byte host JSON limitation. A dedicated future image path must preserve existing callable limits. No provider or endpoint has been configured, no credential/real photo read, and no actual OCR inference has run. Actual provider/image/camera/HEIC accuracy remains NOT RUN. Date-only cutoff/staff-label time semantics still need resolution before C1 applies new dates; no silent default or persistence schema change was introduced.
+
+Verification: full client suite445/445 PASS before the final additional synchronous context-change guard. Final lifecycle suite19/19 PASS after that guard; final TypeScript build check PASS and changed-file ESLint PASS. Production bundle build PASS earlier in this checkpoint; full lint0errors/7existingwarnings. CI on the actual published source will rerun complete client/build/server/emulator/browser checks before integration. Focused tests include cancellation, late response, replacement/source, scope changes, offline/reconnect, image limits, safe failures, timeout, disposal, reentrant observer cancellation and synchronous transport failure. The initial orchestration test exposed deferred dispatch assumptions; final implementation dispatches synchronously inside the protected try path and suppresses cancelled/context-changed work before transport.
+
+V1 theme/presentation files, shared domain persistence, Firestore rules, queue, server routes, worker, dependencies and main/live are untouched. The pending changes from the approval/review branch are documentation only and may be integrated with this checkpoint. Each checkpoint remains a verified remote Git commit; no external message to Claude was sent.
+
+## Alon approved V0 + dark mode through accessibility — 2026-11-25
+
+Alon explicitly approved the reviewed V0 with an additional dark-mode option in accessibility. Claude can start V1 now. Updated CLAUDE_WORK_PLAN.md records light/dark/system choices, per-device persistence/system default, actual runtime theme paths, all-state token/contrast/focus checks, early-login/all-role access and no unrelated accessibility overlay. Theme/UI remain Claude-owned; Codex did not concurrently change presentation code. V1 must preserve providers, worker, forms and pending queue. Review docs and master plan distinguish this implementation approval from deployment and unresolved date-only-opening semantics.
+
+This checkpoint changes documentation only; checked actual src/app/main.tsx/theme.tsx/App.tsx to avoid directing Claude to unused theme definitions. No application tests rerun for a docs-only requirement update; source/runtime/live state unchanged. Publish a pinned approval checkpoint and let Alon relay it; no external message was sent.
+
+## Claude V0 reviewed — 2026-11-25
+
+Pinned7668e623cb82ee6dd111e0c38bc8855f0b4b57a9, based on C0a1c18c5c. No production files changed. Independently ran capture.cjs in a detached worktree using existing Playwright/local Chromium:29/29 PASS, exit0. Viewed phone inventory/opening/scan and desktop combined inventory. Ready for Alon's visual review; Codex does not approve the look for him. Report: docs/ui-review/V0_CODEX_REVIEW.md.
+
+Integration gap against later C0b: the prototype confirms opened-at with day precision after the day-only checkbox, whereas confirmDateCandidate requires an explicit minute. This was introduced in parallel and is not a production write bug; fix/synchronize before V4/C1 integration. Date-only opening may remain unresolved, not applied as confirmed evidence. Existing synthetic DTOs remain compatible otherwise. No production deployment/main merge/provider or real-device recognition test. Recommendations for bottom opening action, density, urgency groups and collapsed optional scan are proposals for Alon's review.
+
+Review docs publish separately if GitHub rejects direct file writes to core; do not discard Claude work or force-push. Earlier runtime/source evidence remains valid and is not rerun for this prototype-only review.
+
+## C0b/S0a integration verified — 2026-11-25
+
+Source checkpoint e3faac2f476f0b997a3877a65837d27ba9c0c790 was published and verified on codex/tossit-scan-review-c0b. All four PR CI jobs in run45650594524 succeeded: neon-host, browser, firebase-emulators and build-and-unit. PR3 was merged normally into codex/tossit-core at c2a0ba9f8913112e0af2d53738ff150188eb4347; merged tree exactly matches the locally tested source tree. Merge timeout was checked against fresh state before retrying. No force-push, main update or production deployment.
+
+Evidence: https://github.com/AlonvoDev/tossit-inventory-management/pull/3 and https://github.com/AlonvoDev/tossit-inventory-management/actions/runs/45650594524 . This follow-up changes only this handoff to record observed results; it is not new application code. Do not confuse later docs/core reruns with the verified source/PR run. Claude can merge this core checkpoint at a safe task boundary; existing C0a mocks/types remain compatible. Remaining real-image/provider evaluation and explicit day-only/label-time policy are not completed by this merge.
+
+## C0b / S0a — runtime review and evaluation foundation, 2026-11-25
+
+Alon confirmed Claude is working and asked Codex to continue. Added strict parseDateScanResult and explicit confirmDateCandidate in src/domain/dateScanReview.ts. The parser bounds candidates/text, matches expected source, rejects invalid dates/extra authority fields/duplicate IDs or issues/contradictions/coercion, and detaches accepted data. Review requires an explicit selected candidate and corrected complete fields; opening requires minute precision. Raw image instructions remain literal text. The pure parser does not provide Auth/request-generation binding, DST/cutoff resolution, persistence or an OCR provider; orchestration must handle these separately. C0a DTOs are unchanged for Claude V0.
+
+Added provider-neutral evaluation with separate print/handwriting/source groups, exact/wrong/abstained/invalid/no-date counts and paired end-to-end timing metrics. Multiple/unresolved candidates are not credited as precise suggestions. Missing timings remain null. scripts/scan-evaluation.test.ts reads a private recorded dataset only when explicitly requested; otherwise it uses an explicitly synthetic fixture and never claims recognition quality. No photos/credentials/providers/network calls. docs/SCAN_EVALUATION.md documents reproduction and limits.
+
+Verification: all427 client tests in45 files PASS; standalone synthetic evaluation PASS; lint0errors/7existingwarnings. Build verification caught TypeScript return-type inference in two intentionally coercive test objects; explicit string annotations fix the fixtures without relaxing compiler/parser rules. Final production build PASS, including injectManifest worker generation. No changed contracts/rules/queue/server/worker production behavior; server/rules/browser suites were not rerun locally for unimported pure foundations. Real OCR/provider/phone pilot NOT RUN. Date-only cutoff/label-time policy and real-image access remain pending C0/C1/S0 work.
+
+C0a was published and remote-verified at1c18c5c360c7e50bceab6402ed311e3bca155172 on codex/tossit-date-foundation. GraphQL ref updates repeatedly failed although commit objects were created; create_branch succeeded. For this checkpoint, preserve that history and publish through a new bounded branch/PR into core if direct ref updates remain unavailable. Never force-push or move main. No live deployment or changes to Claude's active work.
+
+## C0a implementation started — 2026-11-25
+
+Alon explicitly requested the Claude kickoff and Codex to start. Added src/domain/dateEvidence.ts with scan/review DTOs, explicit user-confirmed evidence and strict date/precision parsers. An unknown/production date cannot type-check as a confirmed opening/expiry. Missing-year/time stays explicit in the synthetic adapter fixtures. Gregorian validation rejects impossible dates without JS Date rollover or silent timezone/precision assumptions. It returns detached copies. Local minute validation is not DST resolution or expiry policy.
+
+DATE_SCAN_CONTRACT.md provides imports, synthetic packaging/incomplete staff-label fixtures, limitations, ownership and pending C0/C1 decisions. CLAUDE_START_PROMPT.md starts V0 on Claude's own branch with persistent responsive local prototypes before production UI changes. Plan and entry point now record actual implementation authorization.
+
+No existing inventory contract, Firestore rules, queue format, runtime adapter, worker, lockfiles or production config/data changed. DTOs are not trusted provider-response validation or a deployed OCR feature. New-date writers wait for the coordinated C1 change and explicit date-policy decisions. OCR print/handwriting evaluation is NOT RUN without real examples/provider access. Next is remaining C0 and synthetic S0 harness; V0 can proceed independently.
+
+Verification results are recorded with the published checkpoint. The first build caught Object.hasOwn incompatibility with the repository's current TS library target; changed only the parser to the compatible own-property check, preserving compiler settings. Re-ran targeted calendar + existing inventory tests:40/40 PASS. Lint0errors/7existingwarnings PASS. Final production build PASS (including injectManifest worker generation). No server/rules/browser rerun is warranted for this isolated unimported foundation; no claims of those suites rerunning.
+
+## Agent-time estimate corrected — 2026-11-25
+
+Alon requested a time estimate based on actual Codex/Claude work and existing functionality. Reviewed Git timestamps: initial UI1 checkpoint to corrected UI3 was3h37m57s; final integration followed~15min later; narrow correction windows were~6–9min. These are checkpoint intervals, not active-model telemetry. Replaced the generic staffing estimate with5–8 elapsed coordinated agent-hours for incremental A–C under feasible OCR/provider access and promptly resolved policy assumptions. UI can finish earlier; real-photo/device/shift/access waits remain separate. No implementation started and no live changes. Documentation-only verification: arithmetic/date-interval checks and diff whitespace; no application tests required.
+
+## Next-round master plan published — 2026-11-25
+
+Alon requested a complete work plan after favoring the compact visual direction and requesting scanning of both packaging dates and handwritten staff labels. The current work is documentation only: docs/TOSSIT_MASTER_PLAN.md and the Claude entry point. No implementation, provider activation or production mutation was performed.
+
+Remote main/core baseline84522ea and Claude2810835 were read directly from GitHub. Existing source review identified the required coordinated change: current rules enforce openingTime + shelfLifeDays, and input fingerprints/replay/idempotency omit manufacturer/label dates. The plan therefore includes explicit date policy/contracts, trusted caps, legacy queue compatibility and version-overlap rollout before new writers. UI can ship independently of OCR. The approved direction is not a full design sign-off, and the previous conversation-only HTML preview is absent locally.
+
+Plan covers two-owner branches, per-task push/verified SHA/handoff, visual prototype and implementation, manual dates, print/handwriting feasibility, optional protected extraction service, camera/correction UI, regression/device/staff pilot, known follow-ups, optional push, rollout/rollback and portfolio docs. Original generic46–74-hour estimate is superseded by the agent-execution revision in the master plan: target5–8 coordinated elapsed agent-hours under the documented feasibility/access assumptions; pilot/access waiting excluded. Provider cost/payment/data-policy and actual label conventions remain explicit decisions, not assumed approvals.
+
+Validation: documentation links/task/dependency/estimate review and git diff --check. No code tests rerun for this docs-only task; previous release counts are labeled historical. Implementation NOT STARTED; live configuration/records/rules/billing/push remain untouched by this task. Publish to codex/tossit-core only, then relay the exact SHA to Alon for Claude.
 
 ## UI/security refresh deployed — 2026-11-15
 

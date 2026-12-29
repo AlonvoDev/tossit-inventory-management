@@ -1,4 +1,4 @@
-import { normalizeDepartment } from '../../app/access';
+import { normalizeDepartment } from '../../domain/department';
 
 /** Minimal item shape used for list selection (matches the C2 `Item` read model). */
 export interface SelectableItem {

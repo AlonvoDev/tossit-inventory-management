@@ -1,0 +1,50 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, it, vi } from 'vitest';
+import { ShiftEntry } from './ShiftEntry';
+
+it('uses the marked controls and keeps the example out of the real shift', async () => {
+  const user = userEvent.setup();
+  const start = vi.fn();
+  const click = (name: string) => user.click(screen.getByRole('button', { name }));
+  render(<ShiftEntry demo onStart={start}>דוגמה</ShiftEntry>);
+  await click('התחלת סיור מודרך');
+  expect(document.querySelector('video')).toBeNull();
+  await click('פתיחת פריט');
+  await click('נגמר / נזרק');
+  const input = screen.getByRole('textbox');
+  await user.clear(input);
+  await user.type(input, '300');
+  expect(screen.getByRole('button', { name: 'הבא' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'סמן כנזרק' })).toBeDisabled();
+  await user.clear(input);
+  await user.type(input, '42');
+  await click('סמן כנזרק');
+  await click('מעבר לסיכום המנהל');
+  expect(screen.getByText('42 מ״ל')).toBeVisible();
+  await click('חזרה');
+  await click('חזרה');
+  await click('נגמר');
+  await click('הבא');
+  await click('הבא');
+  expect(screen.getByText('0 מ״ל')).toBeVisible();
+  expect(start).not.toHaveBeenCalled();
+  await click('למסך הראשי');
+  expect(start).toHaveBeenCalledOnce();
+});
+
+it('supports skip, Escape, replay and a complete Next path back to login', async () => {
+  const user = userEvent.setup();
+  const click = (name: string) => user.click(screen.getByRole('button', { name }));
+  render(<ShiftEntry>טופס כניסה</ShiftEntry>);
+  await click('איך זה עובד?');
+  await click('דילוג');
+  expect(screen.getByRole('button', { name: 'איך זה עובד?' })).toHaveFocus();
+  await click('איך זה עובד?');
+  await user.keyboard('{Escape}');
+  await click('איך זה עובד?');
+  for (let i = 0; i < 4; i++) await click('הבא');
+  expect(screen.getByText('75 מ״ל')).toBeVisible();
+  await click('לכניסה');
+  expect(screen.getByText('טופס כניסה')).toBeVisible();
+});

@@ -25,7 +25,7 @@ export const validateClose = (draft: CloseDraft, unit: ItemUnit, batchAmount: nu
   if (draft.action === 'finished') return { ok: true };
   const amount = parseAmount(draft.amountRaw, unit);
   if (amount === null) {
-    return { ok: false, field: 'amount', message: unit === 'kg' ? 'יש להזין משקל חיובי בק"ג' : 'יש להזין מספר שלם של יחידות' };
+    return { ok: false, field: 'amount', message: unit === 'kg' ? 'יש להזין משקל חיובי בק"ג' : unit === 'ml' ? 'יש להזין מספר שלם של מ״ל' : 'יש להזין מספר שלם של יחידות' };
   }
   if (amount > batchAmount) return { ok: false, field: 'amount', message: `הכמות לא יכולה לעלות על ${batchAmount}` };
   if (!draft.reason) return { ok: false, field: 'reason', message: 'יש לבחור סיבת זריקה' };

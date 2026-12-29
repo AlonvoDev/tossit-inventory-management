@@ -36,7 +36,7 @@ export async function getInventoryActor(): Promise<UserProfile> {
   assertCurrentActor(actor); return actor;
 }
 /** Cache is only used for explicit offline/unavailable conditions, never permission denials. */
-export async function readScopedCollection(name: 'products' | 'fridges' | 'items', field: 'area' | 'department', businessId: string): Promise<{ actor: UserProfile; records: Record<string, unknown>[] }> {
+export async function readScopedCollection(name: 'products' | 'fridges' | 'items' | 'inventoryKits', field: 'area' | 'department', businessId: string): Promise<{ actor: UserProfile; records: Record<string, unknown>[] }> {
   const actor = await getInventoryActor();
   if (businessId !== actor.businessId) throw new InventoryError('permission-denied', 'Business changed');
   let records: Record<string, unknown>[] | undefined;

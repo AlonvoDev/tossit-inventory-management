@@ -28,7 +28,7 @@ export const STATUS_LABEL: Record<DisplayStatus, string> = {
 /** Order used by the status filter; urgent first. */
 export const OPEN_STATUSES: DisplayStatus[] = ['expired', 'expiring', 'ok'];
 
-const UNIT: Record<string, string> = { kg: 'ק״ג', units: 'יח׳' };
+const UNIT: Record<string, string> = { kg: 'ק״ג', units: 'יח׳', ml: 'מ״ל' };
 
 /** "0.5 ק״ג", "6 יח׳" — the number is shown exactly as stored. */
 export const formatQuantity = (amount: number, unit: string): string => `${amount} ${UNIT[unit] ?? unit}`;

@@ -18,3 +18,16 @@ describe('server credential configuration',()=>{
   expect(()=>readAdminConfig({...valid,TOSSIT_SERVER_EMULATORS:'false'})).toThrow();
  });
 });
+
+it('refuses a production credential or emulator config in the pilot', () => {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const secret = (id: string) => JSON.stringify({
+    type: 'service_account', project_id: id, client_email: `pilot@${id}.iam.gserviceaccount.com`,
+    private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
+  });
+  const pilot = { TOSSIT_PILOT_ONLY: 'true', TOSSIT_FIREBASE_PROJECT_ID: 'tossit-iphone-pilot' };
+  expect(readAdminConfig({ ...pilot, FIREBASE_SERVICE_ACCOUNT_JSON: secret('tossit-iphone-pilot') })).toMatchObject({ projectId: 'tossit-iphone-pilot' });
+  expect(() => readAdminConfig({ ...pilot, FIREBASE_SERVICE_ACCOUNT_JSON: secret('tossit-4cc02') })).toThrow();
+  expect(() => readAdminConfig({ TOSSIT_PILOT_ONLY: 'true', FIREBASE_SERVICE_ACCOUNT_JSON: secret('tossit-4cc02') })).toThrow();
+  expect(() => readAdminConfig({ ...pilot, TOSSIT_SERVER_EMULATORS: 'true' })).toThrow();
+});

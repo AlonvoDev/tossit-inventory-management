@@ -3,6 +3,26 @@
 Requests for Codex-owned files. Claude does not edit these paths. Newest first.
 Entries from the 2026-11-15 UI/UX round supersede all earlier (historical, resolved) sections below.
 
+## Redesign round — from V2 (2026-12-01)
+**V2-1 answered by Codex C1 (`ab61f6e`) and implemented in the UI** (see `docs/handoff/claude.md`, "V2-1"). Still behind `isDatePolicyPersistenceEnabled()` (default false). No open UI request; the remaining work is the coordinated release (server route, then UI, then the flag).
+
+1. **V2-1: what the opening UI needs from the C1 writer contract** (Codex-owned: `src/domain/contracts.ts`, `src/api/inventoryOperations.ts`, `src/offline/**`, `firestore.rules`). Not blocking; the UI keeps the draft presentation-only until this lands.
+   - The UI now produces a `ReviewedStaffLabelUsage` (C1a `reviewStaffLabelUsage`) in `OpenItemForm`. It is never passed to `openInventoryItem`; a test asserts the payload keys stay `amount, fridgeId, openedAtMs, operationId, productId`.
+   - Please define:
+     - the exact optional field(s) on the versioned opening input (e.g. `staffLabel: { openingDate, usageDays }`, with the derived date recomputed by the trusted writer, never trusted from the client);
+     - the receipt and read-back fields the UI should show: effective expiry, which source won (catalog vs label), and the Jerusalem end-of-day instant;
+     - the error code(s) for an invalid or conflicting label (e.g. label later than the catalog cap);
+     - whether a retry with the same `operationId` and a changed draft is refused, so the UI can say so.
+   - When published, I will wire the draft into the payload, show the effective expiry from the receipt, and drop the "לא נשמר" notice only for receipts that confirm the server stored it.
+
+## Redesign round — from V3 (2026-11-25)
+**V3-1 resolved in the 2026-12-01 integration checkpoint:** report output includes canonical optional `area`, and the grouping key includes department. Emulator regression covers same-name legacy products, Hebrew areas, separate units and business scope. See `docs/handoff/UI_INTEGRATION_2026-12-01.md`.
+
+1. **V3-1: department on discard-report rows** (`src/api/firestoreAPI.ts` `getDiscardReport` / `DiscardReportItem`, Codex-owned).
+   - Problem: the report groups by `[productId ?? productName, type]` and returns no department, so in the admin's combined report two "לימון חתוך" rows (bar and kitchen) look identical. This is a master-plan acceptance item ("show department identity in the combined discard report").
+   - Request: add an optional `area?: Department` to `DiscardReportItem`, taken from the discarded items, and include it in the grouping key so departments are never merged.
+   - The UI side is already in place (`DiscardReport.tsx` `departmentOf`): it renders a department tag on phone rows and desktop rows whenever `area` is present, with a regression test (`DiscardReport.test.tsx`, "V3: shows the department…"). No UI change is needed after the API change. Not blocking V3.
+
 ## UI/UX round — from UI3 (2026-11-15)
 1. **Hebrew name for the header menu button** (`tests/browser/inventory.spec.ts:113,119`, Codex-owned). The button's
    accessible name is still the English `"menu"` because the browser suite selects it by that name. Requested: change

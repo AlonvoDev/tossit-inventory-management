@@ -96,6 +96,12 @@ export function createNotificationService(deps: NotificationDependencies) {
     if (!validProfile(profile) || data.expectedActorUid !== uid || data.expectedBusinessId !== profile!.businessId) throw new PushError('permission-denied', 'Device account or business changed');
     return profile!;
   }
+  async function activeDevice(uid: string | null, input: unknown) {
+      const data = record(input); const profile = await actor(uid, data); const capability = credentials(data); const device = await deps.devices.get(capability.id);
+      const enabled = !!device && device.capabilityHash === capability.capabilityHash && device.bindingId === capability.bindingId && device.enabled && device.uid === profile.uid && device.businessId === profile.businessId
+        && (device.subscription.expirationTime === null || device.subscription.expirationTime > deps.now());
+      return enabled ? device : null;
+  }
   return {
     async register(uid: string | null, input: unknown) {
       const data = record(input); const profile = await actor(uid, data); const capability = credentials(data);
@@ -112,10 +118,35 @@ export function createNotificationService(deps: NotificationDependencies) {
       return { revoked: await deps.devices.revoke(data.id, data.capabilityHash, data.bindingId, allowMissing) };
     },
     async status(uid: string | null, input: unknown) {
-      const data = record(input); const profile = await actor(uid, data); const capability = credentials(data); const device = await deps.devices.get(capability.id);
-      const enabled = !!device && device.capabilityHash === capability.capabilityHash && device.bindingId === capability.bindingId && device.enabled && device.uid === profile.uid && device.businessId === profile.businessId
-        && (device.subscription.expirationTime === null || device.subscription.expirationTime > deps.now());
-      return { enabled };
+      return { enabled: !!await activeDevice(uid, input) };
+    },
+    async testPush(uid: string | null, input: unknown) {
+      const device = await activeDevice(uid, input);
+      if (!device) throw new PushError('permission-denied', 'Inactive device');
+      const now = deps.now();
+      const id = digest(JSON.stringify(['test', uid, device.id, Math.floor(now / 60000)]));
+      const token = randomUUID();
+      if (!await deps.jobs.claim(id, token, now)) throw new PushError('already-exists', 'Test already requested');
+      // Give the user time to lock the screen. Recheck ownership after the delay.
+      await new Promise(resolve => setTimeout(resolve, 5000));
+      const current = await activeDevice(uid, input);
+      if (!current) {
+        await deps.jobs.finish(id, token, 'skipped');
+        throw new PushError('permission-denied', 'Device changed');
+      }
+      try {
+        await deps.send(current.subscription, { version: 1, title: 'TossIt — התראת ניסיון',
+          body: 'ההתראות מגיעות למכשיר הזה. אפשר לחזור לאפליקציה.', url: '/dashboard', tag: 'tossit-' + id.slice(0, 40) });
+      } catch (error) {
+        const status = error && typeof error === 'object' && 'statusCode' in error ? Number(error.statusCode) : 0;
+        if (status === 404 || status === 410) {
+          await deps.devices.invalidate(current.id, current.bindingId);
+          await deps.jobs.finish(id, token, 'invalid');
+        } else await deps.jobs.finish(id, token, 'skipped');
+        throw new PushError('failed-precondition', 'Test push failed');
+      }
+      await deps.jobs.finish(id, token, 'sent');
+      return { accepted: true };
     },
     async run(slot: NotificationSlot) {
       const now = deps.now();

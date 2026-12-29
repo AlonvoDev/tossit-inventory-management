@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
 import {
+  sendTestPush,
   disablePushNotifications,
   enablePushNotifications,
   getPushNotificationState,
@@ -26,8 +27,24 @@ export const NotificationControls: React.FC = () => {
   const { role } = useAuth();
   const configured = pushConfigured();
   const [state, setState] = useState<ViewState>(configured ? 'loading' : 'not-configured');
-  const [busy, setBusy] = useState<'enable' | 'disable' | null>(null);
+  const [busy, setBusy] = useState<'enable' | 'disable' | 'test' | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const [accepted, setAccepted] = useState(false);
+  const test = async () => {
+    if (busy || state !== 'enabled') return;
+    setBusy('test');
+    setError(null);
+    setAccepted(false);
+    try {
+      await sendTestPush();
+      setAccepted(true);
+    } catch (err) {
+      setError(String((err as { code?: string })?.code).endsWith('already-exists')
+        ? 'כבר ביקשת בדיקה בדקה הזו. נסה שוב בעוד דקה.'
+        : 'לא התקבל אישור לשליחה. בדוק את החיבור ואת הרשאות ההתראות ונסה שוב בעוד דקה.');
+    } finally { setBusy(null); }
+  };
 
   const read = useCallback(async () => {
     if (!configured) return;
@@ -72,6 +89,7 @@ export const NotificationControls: React.FC = () => {
   };
 
   const disable = async () => {
+    setAccepted(false);
     setBusy('disable');
     setError(null);
     try {
@@ -133,7 +151,14 @@ export const NotificationControls: React.FC = () => {
         </Alert>
       )}
 
-      {state === 'enabled' && <Alert severity="success">ההתראות מופעלות במכשיר הזה.</Alert>}
+      {state === 'enabled' && <>
+        <Alert severity="success">ההתראות מופעלות במכשיר הזה.</Alert>
+        <Typography variant="body2">לבדיקת מסך הנעילה, נעל את המכשיר מיד לאחר הלחיצה. ההתראה תישלח כעבור כ־5 שניות.</Typography>
+        <Button variant="contained" disabled={busy !== null} onClick={test}>
+          {busy === 'test' ? 'אפשר לנעול את המסך עכשיו' : 'שלח התראת ניסיון'}
+        </Button>
+        {accepted && <Alert severity="info">שירות ההתראות קיבל את הבקשה. בדוק את מרכז ההתראות במכשיר.</Alert>}
+      </>}
 
       {state === 'pending-disable' && (
         <Alert severity="warning">כיבוי ההתראות במכשיר הזה עדיין לא הושלם בשרת. ייתכן שיגיעו התראות עד שיושלם.</Alert>

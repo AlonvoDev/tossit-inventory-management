@@ -12,7 +12,7 @@ export interface Product {
   updatedAt?: Timestamp;
   category?: string;  // Product category (meat, sauces, alcohol, etc.)
   shelfLifeDays: number;
-  type: 'kg' | 'units';
+  type: 'kg' | 'units' | 'ml';
   area: 'bar' | 'kitchen' | '';
   fridgeId?: string;  // Reference to Fridge document
 }

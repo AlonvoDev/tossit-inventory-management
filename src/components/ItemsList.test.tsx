@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -204,6 +204,69 @@ describe('ItemsList', () => {
     expect(screen.getByText('לימון')).toBeInTheDocument();
   });
 
+  it('V1: groups open items by urgency (expired → expiring → valid) with text headers and counts', async () => {
+    as('staff');
+    render(<ItemsList areaFilter="bar" />);
+    push([
+      mk('3', 'לימון', 'bar'),
+      mk('1', 'שמנת', 'bar', { expiryTime: ts(Date.now() - 3600e3) }),
+      mk('2', 'נענע', 'bar', { expiryTime: ts(Date.now() + 5 * 3600e3) }),
+      mk('4', 'קצפת', 'bar', { expiryTime: ts(Date.now() + 6 * 3600e3) }),
+    ]);
+    await screen.findByText('לימון');
+    const groups = screen.getAllByRole('group').filter(g => g.getAttribute('aria-labelledby')?.startsWith('group-'));
+    expect(groups.map(g => g.querySelector('[id^="group-"]')!.textContent)).toEqual(['פג תוקף1', 'עומד לפוג2', 'בתוקף1']);
+    expect(within(groups[1]).getAllByRole('heading').map(h => h.textContent)).toEqual(['נענע', 'קצפת']);
+    // Each row still states its status in text, not colour alone.
+    expect(within(screen.getByRole('article', { name: 'שמנת, פג תוקף' })).getByText('פג תוקף')).toBeInTheDocument();
+  });
+
+  it('V1: a single status filter shows one plain list without group headers', async () => {
+    as('staff');
+    render(<ItemsList areaFilter="bar" />);
+    push([mk('1', 'שמנת', 'bar', { expiryTime: ts(Date.now() - 3600e3) }), mk('3', 'לימון', 'bar')]);
+    await userEvent.click(await screen.findByRole('button', { name: 'פג תוקף (1)' }));
+    expect(document.querySelector('[id^="group-"]')).toBeNull();
+    expect(screen.getByRole('article', { name: 'שמנת, פג תוקף' })).toBeInTheDocument();
+  });
+
+  describe('V1-R1: table layout is chosen from the list width, not the viewport', () => {
+    const observe = (width: number) => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
+      vi.stubGlobal('ResizeObserver', class { constructor(private cb: () => void) {} observe() { this.cb(); } disconnect() {} });
+    };
+    afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+    it.each([[899, 'stacked'], [959, 'stacked'], [960, 'table'], [1280, 'table']] as const)('%ipx list → %s rows', async (width, layout) => {
+      observe(width);
+      as('staff');
+      render(<ItemsList areaFilter="bar" />);
+      push([mk('1', 'רוטב פסיפלורה ביתי עם וניל ומעט צ׳ילי לקוקטיילים של הערב', 'bar')]);
+      const row = (await screen.findByRole('article', { name: /רוטב פסיפלורה/ })) as HTMLElement;
+      expect(row).toHaveAttribute('data-layout', layout);
+      expect(!!screen.queryByTestId('inventory-column-header')).toBe(layout === 'table');
+      expect(within(row).getByRole('button', { name: /נגמר \/ נזרק/ })).toBeInTheDocument();
+    });
+
+    it('without ResizeObserver the list stays stacked (fits any width)', async () => {
+      vi.stubGlobal('ResizeObserver', undefined);
+      as('staff');
+      render(<ItemsList areaFilter="bar" />);
+      push([mk('1', 'לימון', 'bar')]);
+      expect(await screen.findByRole('article', { name: /לימון/ })).toHaveAttribute('data-layout', 'stacked');
+    });
+  });
+
+  it('V2-1: calendar-policy items show the inclusive last usable day, not the exclusive midnight boundary', async () => {
+    as('staff');
+    render(<ItemsList areaFilter="bar" />);
+    const boundary = Date.UTC(2026, 10, 26, 22); // 27.11 00:00 Jerusalem = exclusive end of 26.11
+    push([mk('v2', 'לימון v2', 'bar', { expiryTime: ts(boundary), expiryPolicyVersion: 2, lastUsableDate: { year: 2026, month: 11, day: 26 } })]);
+    const row = await screen.findByRole('article', { name: /לימון v2/ });
+    expect(row).toHaveTextContent('סוף 26.11');
+    expect(row).not.toHaveTextContent('27.11, 00:00');
+  });
+
   it('R1: a status filter chosen in inventory does not hide discarded items after switching mode', async () => {
     as('admin');
     const { rerender } = render(<ItemsList areaFilter="bar" />);
@@ -309,5 +372,192 @@ describe('ItemsList', () => {
     render(<ItemsList areaFilter="bar" />);
     act(() => api.onError!(Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' })));
     expect(await screen.findByText('אין לך הרשאה לבצע פעולה זו.')).toBeInTheDocument();
+  });
+
+  const EXPIRED = { expiryTime: ts(Date.now() - 3600e3) };
+  const openDialog = async (name: string) => {
+    await userEvent.click(await screen.findByRole('button', { name: `נגמר / נזרק — ${name}` }));
+    return screen.getByRole('dialog');
+  };
+
+  describe('expired items are closed only by an explicit choice', () => {
+    it('stores a discard with the expired reason after choosing it', async () => {
+      as('staff');
+      api.closeInventoryItem.mockResolvedValue({ operationId: 'x', itemId: '1', state: 'synced' });
+      render(<ItemsList areaFilter="bar" />);
+      push([mk('1', 'שמנת', 'bar', EXPIRED)]);
+      const dialog = await openDialog('שמנת');
+      expect(within(dialog).getByRole('button', { name: 'בחר נגמר או נזרק' })).toBeDisabled();
+      await userEvent.click(within(dialog).getByRole('radio', { name: /^נזרק/ }));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'סמן כנזרק' }));
+      expect(api.closeInventoryItem).toHaveBeenCalledWith({
+        operationId: expect.any(String), itemId: '1', action: 'discarded', discardedAmount: 0.5, reason: 'expired',
+      });
+    });
+
+    it('refuses the preselected action at submit if the item expired since the last clock tick', async () => {
+      as('staff');
+      api.closeInventoryItem.mockResolvedValue({ operationId: 'x', itemId: '1', state: 'synced' });
+      const start = Date.now();
+      render(<ItemsList areaFilter="bar" />);
+      push([mk('1', 'שמנת', 'bar', { expiryTime: ts(start + 20_000) })]);
+      const dialog = await openDialog('שמנת');
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(start + 21_000);
+      try {
+        await userEvent.click(within(dialog).getByRole('button', { name: 'סמן כנגמר' }));
+        expect(api.closeInventoryItem).not.toHaveBeenCalled();
+        expect(within(dialog).getByRole('button', { name: 'בחר נגמר או נזרק' })).toBeDisabled();
+        await userEvent.click(within(dialog).getByRole('radio', { name: /^נגמר/ }));
+        await userEvent.click(within(dialog).getByRole('button', { name: 'סמן כנגמר' }));
+        expect(api.closeInventoryItem).toHaveBeenCalledWith({ operationId: expect.any(String), itemId: '1', action: 'finished' });
+      } finally { clock.mockRestore(); }
+    });
+
+    it('retries with the edited reason under the same operation ID', async () => {
+      as('staff');
+      api.closeInventoryItem
+        .mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'unavailable' }))
+        .mockResolvedValueOnce({ operationId: 'x', itemId: '1', state: 'synced' });
+      render(<ItemsList areaFilter="bar" />);
+      push([mk('1', 'שמנת', 'bar', EXPIRED)]);
+      const dialog = await openDialog('שמנת');
+      await userEvent.click(within(dialog).getByRole('radio', { name: /^נזרק/ }));
+      await userEvent.click(within(dialog).getByRole('radio', { name: 'אחר' }));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'סמן כנזרק' }));
+      await within(dialog).findByText(/ניסיון חוזר לא יבצע/);
+      expect(within(dialog).getByRole('radio', { name: 'אחר' })).toBeChecked();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'סמן כנזרק' }));
+      await waitFor(() => expect(api.closeInventoryItem).toHaveBeenCalledTimes(2));
+      expect(api.closeInventoryItem.mock.calls[1][0]).toEqual(api.closeInventoryItem.mock.calls[0][0]);
+      expect(api.closeInventoryItem.mock.calls[1][0].reason).toBe('other');
+    });
+
+    it('starts the next item with an empty draft', async () => {
+      as('staff');
+      render(<ItemsList areaFilter="bar" />);
+      push([mk('1', 'שמנת', 'bar', EXPIRED), mk('2', 'נענע', 'bar', EXPIRED)]);
+      const first = await openDialog('שמנת');
+      await userEvent.click(within(first).getByRole('radio', { name: /^נזרק/ }));
+      await userEvent.click(within(first).getByRole('radio', { name: 'נפגם' }));
+      await userEvent.click(within(first).getByRole('button', { name: 'ביטול' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      const second = await openDialog('נענע');
+      for (const radio of within(second).getAllByRole('radio')) expect(radio).not.toBeChecked();
+      await userEvent.click(within(second).getByRole('radio', { name: /^נזרק/ }));
+      expect(within(second).getByRole('radio', { name: 'פג תוקף' })).toBeChecked();
+    });
+  });
+
+  describe('result notice and keyboard focus', () => {
+    const close = async (name: string) => {
+      const dialog = await openDialog(name);
+      await userEvent.click(within(dialog).getByRole('button', { name: 'סמן כנגמר' }));
+    };
+
+    it('shows the result in a fixed notice', async () => {
+      as('staff');
+      api.closeInventoryItem.mockResolvedValue({ operationId: 'x', itemId: '1', state: 'synced' });
+      render(<ItemsList areaFilter="bar" />);
+      push([mk('1', 'לימון', 'bar')]);
+      await close('לימון');
+      const alert = (await screen.findByText('"לימון" סומן כנגמר')).closest('[role="status"]') as HTMLElement;
+      expect(alert).toHaveClass('MuiAlert-colorSuccess');
+      expect(getComputedStyle(alert.closest('.MuiSnackbar-root')!).position).toBe('fixed');
+    });
+
+    it.each([['synced', 'MuiAlert-colorSuccess', '"לימון" סומן כנגמר'], ['failed', 'MuiAlert-colorError', 'העדכון של "לימון" נכשל ולא נשמר בשרת']])(
+      'a pending result is not shown as success, then follows its operation to %s', async (state, colour, text) => {
+        as('staff');
+        api.closeInventoryItem.mockResolvedValue({ operationId: 'op', itemId: '1', state: 'pending' });
+        offline.operations = [{ operationId: 'op', itemId: '1', state: 'pending' }];
+        const { rerender } = render(<ItemsList areaFilter="bar" isOffline />);
+        push([mk('1', 'לימון', 'bar')]);
+        await close('לימון');
+        const pending = await screen.findByText('העדכון של "לימון" ממתין לשליחה לשרת ועדיין לא נשמר');
+        expect(pending.closest('[role="status"]')).toHaveClass('MuiAlert-colorInfo');
+        offline.operations = [{ operationId: 'op', itemId: '1', state }];
+        rerender(<ItemsList areaFilter="bar" />);
+        expect(screen.getByText(text).closest('[role="status"]')).toHaveClass(colour);
+      });
+
+    it.each([['לימון', 'נענע'], ['ליים', 'נענע']])('after closing %s focus moves to the nearest row, %s', async (closed, next) => {
+      as('staff');
+      const items = [mk('1', 'לימון', 'bar'), mk('2', 'נענע', 'bar', { expiryTime: ts(FUTURE + 1) }), mk('3', 'ליים', 'bar', { expiryTime: ts(FUTURE + 2) })];
+      api.closeInventoryItem.mockResolvedValue({ operationId: 'x', itemId: '1', state: 'synced' });
+      render(<ItemsList areaFilter="bar" />);
+      push(items);
+      await close(closed);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      push(items.map(item => (item.productName === closed ? { ...item, finished: true } : item)));
+      await waitFor(() => expect(screen.getByRole('button', { name: `נגמר / נזרק — ${next}` })).toHaveFocus());
+    });
+
+    it('after closing the last item focus moves to the empty-list message', async () => {
+      as('staff');
+      api.closeInventoryItem.mockResolvedValue({ operationId: 'x', itemId: '1', state: 'synced' });
+      render(<ItemsList areaFilter="bar" />);
+      push([mk('1', 'לימון', 'bar')]);
+      await close('לימון');
+      push([mk('1', 'לימון', 'bar', { finished: true })]);
+      await waitFor(() => expect(screen.getByText('אין פריטים פתוחים כרגע')).toHaveFocus());
+    });
+
+    it('never takes focus from a control the user has moved to', async () => {
+      as('staff');
+      api.closeInventoryItem.mockResolvedValue({ operationId: 'x', itemId: '1', state: 'synced' });
+      render(<ItemsList areaFilter="bar" />);
+      push([mk('1', 'לימון', 'bar'), mk('2', 'נענע', 'bar')]);
+      await close('לימון');
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      const search = screen.getByRole('textbox', { name: 'חיפוש פריט' });
+      act(() => search.focus());
+      push([mk('1', 'לימון', 'bar', { finished: true }), mk('2', 'נענע', 'bar')]);
+      await waitFor(() => expect(screen.queryByText('לימון')).not.toBeInTheDocument());
+      expect(search).toHaveFocus();
+    });
+  });
+
+  describe('scoped exceptions', () => {
+    const mixed = [mk('1', 'שמנת', 'bar', EXPIRED), mk('2', 'נענע', 'bar'), mk('3', 'חומוס', 'kitchen', { expiryTime: ts(Date.now() - 5 * 3600e3) })];
+
+    it('"active" never offers an expired count, while the open list keeps a genuine zero', async () => {
+      as('admin');
+      const { unmount } = render(<ItemsList showActiveOnly />);
+      push(mixed);
+      expect(await screen.findByRole('button', { name: 'הכל (1)' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^פג תוקף/ })).not.toBeInTheDocument();
+      unmount();
+      render(<ItemsList areaFilter="bar" />);
+      push([mk('2', 'נענע', 'bar')]);
+      expect(await screen.findByRole('button', { name: 'פג תוקף (0)' })).toBeInTheDocument();
+      expect(screen.getByTestId('exceptions-summary')).toHaveTextContent('כל המחלקות: אין פריטים שפג תוקפם וממתינים לטיפול');
+    });
+
+    it('an admin sees both departments counted, whatever the tab, search or filter', async () => {
+      as('admin');
+      render(<ItemsList areaFilter="bar" />);
+      push(mixed);
+      const text = 'כל המחלקות: 2 פריטים ממתינים לטיפול (בר 1 · מטבח 1) · הוותיק פג לפני 5 שעות';
+      expect(await screen.findByTestId('exceptions-summary')).toHaveTextContent(text);
+      await userEvent.click(screen.getByRole('button', { name: /^בתוקף/ }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'חיפוש פריט' }), { target: { value: 'אין כזה' } });
+      await screen.findByText('אין פריטים שתואמים לחיפוש או לסינון');
+      expect(screen.getByTestId('exceptions-summary')).toHaveTextContent(text);
+    });
+
+    it('a manager sees their own department only, staff see no summary, and errors show no count', async () => {
+      as('manager');
+      const { unmount } = render(<ItemsList areaFilter="bar" />);
+      push([mixed[0], mixed[1]]);
+      expect(await screen.findByTestId('exceptions-summary')).toHaveTextContent('מחלקת בר: פריט אחד ממתין לטיפול · הוותיק פג לפני שעה');
+      act(() => api.onError!(Object.assign(new Error('x'), { code: 'permission-denied' })));
+      expect(screen.queryByTestId('exceptions-summary')).not.toBeInTheDocument();
+      unmount();
+      as('staff');
+      render(<ItemsList areaFilter="bar" />);
+      push([mixed[0]]);
+      await screen.findByText('שמנת');
+      expect(screen.queryByTestId('exceptions-summary')).not.toBeInTheDocument();
+    });
   });
 });

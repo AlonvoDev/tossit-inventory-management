@@ -129,6 +129,18 @@ export async function getPushNotificationState(): Promise<PushNotificationState>
   const response = await call<{ enabled: boolean }>('getPushDeviceStatus', { ...credentials(state), expectedActorUid: actor.uid, expectedBusinessId: actor.businessId });
   currentUid(state.uid); return response.enabled === true && stillCurrent(state) ? 'enabled' : 'disabled';
 }
+export async function sendTestPush(): Promise<void> {
+  const state = readDevice();
+  if (state?.state !== 'enabled' || !state.uid || Notification.permission !== 'granted') throw new Error('Inactive device');
+  const actor = await getCurrentActor();
+  currentUid(state.uid);
+  if (!stillCurrent(state) || actor.uid !== state.uid || actor.businessId !== state.businessId) throw new Error('Account changed');
+  const result = await serverCallable<unknown, { accepted: boolean }>('sendTestPush', { timeout: 30000 })({
+    ...credentials(state), expectedActorUid: actor.uid, expectedBusinessId: actor.businessId,
+  });
+  currentUid(state.uid);
+  if (!stillCurrent(state) || result.data.accepted !== true) throw new Error('Test unconfirmed');
+}
 /** Compatibility lookup only; it never registers a worker or creates a subscription. */
 export async function registerServiceWorker(): Promise<PushSubscription | null> {
   if (!isNotificationsSupported()) return null;

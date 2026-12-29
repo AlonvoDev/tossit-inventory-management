@@ -9,6 +9,8 @@ import { normalizeItem } from '../domain/normalizeItem';
 import { assertCurrentActor, getCurrentActor } from './access';
 import type { OfflineIntent, OfflineScope } from '../offline/queueStore';
 import { catalogFingerprint } from '../offline/replay';
+import { datePolicyKey, parseDatePolicy, parseEffectiveExpiry } from '../domain/datePolicy';
+import { serverCallable } from '../services/serverCalls';
 
 function online() {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new InventoryError('unavailable', 'A server write requires connectivity');
@@ -26,6 +28,8 @@ function repeatedClose(item: InventoryItem, input: CloseInventoryItemInput, uid:
   return true;
 }
 export async function openInventoryItemOnline(input: OpenInventoryItemInput, expectedScope?: OfflineScope, expectedCatalog?: string): Promise<WriteReceipt> {
+  try { input = { ...input, ...(input.datePolicy !== undefined ? { datePolicy: parseDatePolicy(input.datePolicy) } : {}) }; }
+  catch { return invalid('Invalid calendar expiry policy'); }
   online(); validId(input.operationId);
   const actor = await getCurrentActor();
   assertExpected(actor, expectedScope);
@@ -36,8 +40,10 @@ export async function openInventoryItemOnline(input: OpenInventoryItemInput, exp
     const prior = normalizeItem(snapshot.id, snapshot.data());
     if (prior.userId !== actor.uid || prior.businessId !== actor.businessId) throw new InventoryError('permission-denied', 'Operation ID belongs to another employee');
     if (prior.productId !== input.productId || prior.amount !== input.amount
-        || prior.openingTime.toMillis() !== input.openedAtMs || prior.fridgeId !== input.fridgeId) invalid('Operation ID was already used for another opening');
-    return receipt(input.operationId, ref.id);
+        || prior.openingTime.toMillis() !== input.openedAtMs || prior.fridgeId !== input.fridgeId
+        || datePolicyKey(prior.datePolicy) !== datePolicyKey(input.datePolicy)) invalid('Operation ID was already used for another opening');
+    if (input.datePolicy !== undefined && !prior.effectiveExpiry) invalid('Dated acknowledgement is missing server expiry');
+    return { ...receipt(input.operationId, ref.id), ...(prior.effectiveExpiry ? { effectiveExpiry: prior.effectiveExpiry } : {}) };
   };
   // Read an acknowledged prior intent before consulting the current catalog.
   // Missing documents can be denied by scoped rules; only that case proceeds.
@@ -62,6 +68,23 @@ export async function openInventoryItemOnline(input: OpenInventoryItemInput, exp
   assertCurrentActor(actor);
   if (expectedCatalog !== undefined && catalogFingerprint(product, fridge) !== expectedCatalog) throw new InventoryError('catalog-changed', 'Catalog changed before the replay write');
   const item = buildInventoryItem(actor, product, fridge, input);
+  if (input.datePolicy !== undefined) {
+    let data: WriteReceipt;
+    try {
+      ({ data } = await serverCallable<unknown, WriteReceipt>('openDatedInventoryItem', { timeout: 15000 })({
+        expectedActorUid: actor.uid, expectedBusinessId: actor.businessId,
+        catalogFingerprint: expectedCatalog ?? catalogFingerprint(product, fridge), input,
+      }));
+    } catch (error) {
+      if ((error as { code?: string }).code === 'functions/failed-precondition') throw new InventoryError('catalog-changed', 'Catalog changed before the dated write');
+      if (['functions/already-exists', 'functions/invalid-argument'].includes((error as { code?: string }).code ?? '')) invalid('Invalid or changed dated opening');
+      throw error;
+    }
+    assertCurrentActor(actor); assertExpected(actor, expectedScope);
+    if (data?.state !== 'synced' || data.operationId !== input.operationId || data.itemId !== input.operationId) invalid('Invalid dated inventory acknowledgement');
+    try { data = { ...data, effectiveExpiry: parseEffectiveExpiry(data.effectiveExpiry) }; } catch { return invalid('Missing or invalid server expiry'); }
+    return data;
+  }
   try {
     // The stable operation ID is the document ID. Rules allow creation once,
     // so concurrent/retried requests cannot create duplicate batches.
@@ -127,6 +150,8 @@ export async function findInventoryAcknowledgement(intent: OfflineIntent, scope:
   const item = normalizeItem(snapshot.id, snapshot.data());
   if (intent.kind === 'close') return repeatedClose(item, intent.input, actor.uid) ? receipt(intent.input.operationId, itemId) : null;
   if (item.userId !== actor.uid || item.businessId !== actor.businessId) throw new InventoryError('permission-denied', 'Opening belongs to another account');
-  if (item.productId !== intent.input.productId || item.amount !== intent.input.amount || item.openingTime.toMillis() !== intent.input.openedAtMs || item.fridgeId !== intent.input.fridgeId) invalid('Operation ID already belongs to another opening');
-  return receipt(intent.input.operationId, itemId);
+  if (item.productId !== intent.input.productId || item.amount !== intent.input.amount || item.openingTime.toMillis() !== intent.input.openedAtMs || item.fridgeId !== intent.input.fridgeId
+      || datePolicyKey(item.datePolicy) !== datePolicyKey(intent.input.datePolicy)) invalid('Operation ID already belongs to another opening');
+  if (intent.input.datePolicy !== undefined && !item.effectiveExpiry) invalid('Dated acknowledgement is missing server expiry');
+  return { ...receipt(intent.input.operationId, itemId), ...(item.effectiveExpiry ? { effectiveExpiry: item.effectiveExpiry } : {}) };
 }

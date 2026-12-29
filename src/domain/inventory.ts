@@ -5,6 +5,7 @@ import type { Fridge } from '../types/Fridge';
 import type { CloseInventoryItemInput, InventoryItem, OpenInventoryItemInput } from './contracts';
 import { InventoryError, invalid } from './errors';
 import { normalizeDepartment } from './normalizeItem';
+import { calculateDateExpiry } from './datePolicy';
 
 function operationId(value: string) {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{8,80}$/.test(value)) invalid('Invalid operation ID');
@@ -17,7 +18,7 @@ function operates(actor: UserProfile, businessId: string, area: unknown) {
   if (actor.role === 'staff' && actor.isOnShift !== true) throw new InventoryError('not-on-shift', 'Start a shift first');
 }
 function quantity(amount: number, unit: string) {
-  if (!Number.isFinite(amount) || amount <= 0 || !['kg', 'units'].includes(unit) || (unit === 'units' && !Number.isInteger(amount))) invalid('Invalid quantity for product unit');
+  if (!Number.isFinite(amount) || amount <= 0 || !['kg', 'units', 'ml'].includes(unit) || (unit !== 'kg' && !Number.isSafeInteger(amount))) invalid('Invalid quantity for product unit');
 }
 export function buildInventoryItem(actor: UserProfile, product: Product, fridge: Fridge | undefined, input: OpenInventoryItemInput): InventoryItem {
   operationId(input.operationId);
@@ -28,14 +29,21 @@ export function buildInventoryItem(actor: UserProfile, product: Product, fridge:
   if (input.fridgeId && (!fridge || fridge.id !== input.fridgeId || fridge.businessId !== product.businessId || normalizeDepartment(fridge.department) !== normalizeDepartment(product.area))) invalid('Fridge does not belong to the product department');
   let openingTime: Timestamp;
   let expiryTime: Timestamp;
+  let policyFields = {};
   try {
     openingTime = Timestamp.fromMillis(input.openedAtMs);
-    expiryTime = Timestamp.fromMillis(input.openedAtMs + product.shelfLifeDays * 86400000);
+    if (input.datePolicy !== undefined) {
+      const calculated = calculateDateExpiry(input.openedAtMs, product.shelfLifeDays, input.datePolicy);
+      expiryTime = Timestamp.fromMillis(calculated.expiryMs);
+      // A device preview must not carry server-acknowledgement metadata.
+      policyFields = { datePolicy: calculated.datePolicy, expiryPolicyVersion: 2,
+        openingDate: calculated.openingDate, lastUsableDate: calculated.lastUsableDate };
+    } else expiryTime = Timestamp.fromMillis(input.openedAtMs + product.shelfLifeDays * 86400000);
   } catch { return invalid('Opening or expiry instant is out of range'); }
   return {
     productId: product.id, productName: product.name, type: product.type, amount: input.amount,
     openingTime, expiryTime, userId: actor.uid, businessId: actor.businessId, area: normalizeDepartment(product.area)!,
-    isThrown: false, discarded: false, finished: false,
+    isThrown: false, discarded: false, finished: false, ...policyFields,
     ...(input.fridgeId ? { fridgeId: input.fridgeId } : {}),
   };
 }

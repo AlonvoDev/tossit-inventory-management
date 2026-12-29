@@ -1,18 +1,54 @@
-# TossIt — inventory & expiry tracking for bars and kitchens
+# TossIt · Expiry tracking across restaurant shifts
 
-TossIt is a Hebrew, mobile-first Progressive Web App for tracking opened inventory in a bar or
-kitchen: who opened what and when, when it expires, and whether it was finished or thrown away.
+As a bar manager, I saw how easily an opened product could slip through a shift handover. A label on a bottle helps the person standing next to it. The next manager still has to find out what was checked, what was discarded and what remains unresolved.
 
-> **Status: deployed on 2026-11-15; pilot pending.** The [live site](https://tossit-inventory-management.onrender.com/)
-> runs the integrated client with the scoped Firebase rules and a credential-connected Neon server.
-> Production Chromium smoke checks pass, including the login screen, route guard, one service worker
-> and offline app-shell reload. Real signed-in user workflows and phone/staff pilot remain unverified.
-> Push is not configured and its schedule remains disabled. See [What is not verified yet](#what-is-not-verified-yet).
+I built TossIt to turn each recorded opening into a trackable batch. Staff can record a batch during service, even offline. The system checks for expired stock at closing and surfaces outstanding exceptions again in the morning.
 
-> **UI/security refresh released:** UI1–UI3 and dependency hardening are live at code
-> `1578802`, with 354 client / 58 server / 5 emulator-browser tests and all four main CI jobs passing.
-> Render and Neon were updated; fresh unsigned production browser smoke passes.
-> Real signed-in workflows and phone/staff pilot remain NOT RUN. See [release status](docs/RELEASE.md).
+## Try a shift in under a minute
+
+[Open the live demo](https://tossit-portfolio-demo.onrender.com/) and choose **התחלת סיור מודרך** for a five-step walkthrough in Hebrew. Tap the highlighted controls or choose **הבא**. Try changing the discarded amount, then go back and choose **נגמר** to compare the morning totals.
+
+<p align="center">
+  <img width="31%" src="docs/images/evening.png" alt="At 23:00, lemon juice and soy milk are overdue." />
+  <img width="31%" src="docs/images/discard.png" alt="Staff record 75 ml of discarded lemon juice and select the reason." />
+  <img width="31%" src="docs/images/morning.png" alt="At 08:00, the manager sees the unresolved soy milk and 75 ml of waste." />
+</p>
+
+**From one shift to the next.** Two overdue batches at closing. The team discards 75 ml of lemon juice. By morning, the manager can see exactly which batch still needs attention.
+
+The silent [19-second video](src/assets/tossit-shift.mp4) loops only on the entry screens. You can pause it. With reduced motion enabled, a still appears until you press play.
+
+With Node.js 22.13+ and npm installed, run these commands from the repository root.
+
+```sh
+npm ci
+npm run build:demo
+npm run preview:demo
+```
+
+Open the local URL printed by Vite. The [standalone walkthrough](demo/README.md) uses Hebrew labels and synthetic data. It needs no credentials.
+
+1. Choose **כניסה כעובד** (staff). At 23:00 two batches are overdue.
+2. Choose **נגמר / נזרק** on the lemon juice, then **נזרק** (discarded). Change the quantity from 250 to **75 ml**, confirm and advance to the next check. One batch remains unresolved.
+3. Choose **מעבר לסיכום המנהל** (manager handover). The 08:00 view shows the outstanding soy milk and 75 ml of recorded waste.
+4. Reset with **איפוס הדמו**. Try opening a second lemon juice at night. The morning view distinguishes the newly expired batch from the one left over from the evening.
+
+## How the checks work
+
+```mermaid
+flowchart TD
+    A[Record a batch] --> B[Calculate expiry]
+    B --> C{Expired and open?}
+    C -->|Yes at evening check| D[Remind on-shift staff]
+    D --> E{Recorded outcome?}
+    E -->|Finished| F[Close batch]
+    E -->|Discarded| G[Record quantity and reason]
+    E -->|Still open| H[Recheck at the next slot]
+    H --> I[Include unresolved items in morning summary]
+    C -->|Newly expired at 08:00| I
+```
+
+The morning check queries current stock independently. A missed evening notification does not remove a batch from consideration. A product that was never recorded stays invisible to the system. The goal is less manual follow-up and avoidable waste. No time or cost savings have been measured.
 
 ## What it does
 
@@ -25,10 +61,10 @@ kitchen: who opened what and when, when it expires, and whether it was finished 
   gets no access.
 
 **Inventory**
-- Admins and managers maintain a product catalog per department: name, unit (kg or units),
+- Admins and managers maintain a product catalog per department: name, unit (kg, ml or count),
   shelf life in whole days, optional category and fridge.
 - Staff open an item by choosing a product, an optional fridge and an amount. Name, unit and expiry
-  come from the catalog on the server. Kilograms may be decimal (e.g. 0.5); units are whole numbers.
+  come from the catalog on the server. Kilograms may be decimal (e.g. 0.5); millilitres and counts use whole numbers.
 - Each item is closed exactly once, as **finished** or **discarded** (with discarded amount and reason:
   expired / damaged / other). If two people close the same item at once, one succeeds and the
   other sees "already closed" — never a false success.
@@ -37,8 +73,8 @@ kitchen: who opened what and when, when it expires, and whether it was finished 
 
 **Offline**
 - Opening and closing items work without a connection. The action is saved on the device first
-  (IndexedDB), shown as "ממתין לשליחה", and sent once when the connection returns, with the original
-  opening time. Retries never create duplicates.
+  (IndexedDB), shown as "ממתין לשליחה", and replayed when the connection returns, with the original
+  opening time. A stable operation ID lets the server recognize retries.
 - Failed actions (e.g. the item was closed elsewhere) stay visible with a Hebrew reason and an
   explicit "נסה שוב". Pending work is bound to the signed-in account and business and is not shown
   to, or sent by, another account on the same device.
@@ -132,17 +168,24 @@ Deployment is a manual, owner-approved step. Prerequisites (dedicated Firebase s
 Neon/rules/client deployment, first-admin bootstrap, existing-profile review) and the release gates are
 in **[docs/RELEASE.md](docs/RELEASE.md)**. The Neon path does not deploy Firebase Functions or require Firebase Blaze. Keep usage within the providers' Free quotas. Do not deploy the security rules without the matching client.
 
-## What is not verified yet
+## Verification and limits
 
-- Real signed-in production workflows: login, inventory changes and employee administration still need owner verification. Client/rules are deployed; Neon has its dedicated Firebase credential. VAPID keys remain absent and the schedule is disabled.
-- Real phones: iPhone/Android install, offline use, update flow — **NOT RUN**.
-- Real push delivery with the app closed — **NOT RUN** (needs matching VAPID configuration and an authorized push pilot).
-- Dependency maintenance candidate: root runtime/server audits are clean;24 dev-only moderate/low findings remain. These updates are not deployed yet. See [docs/DEPENDENCY_AUDIT.md](docs/DEPENDENCY_AUDIT.md).
-- A pilot with real staff — **NOT RUN**. Checklist: [docs/PILOT.md](docs/PILOT.md).
+| Scope | Evidence |
+| --- | --- |
+| Portfolio walkthrough | Chromium at 390 and 1280 px. Synthetic state stays in the tab. Role switches and notification times are simulated. |
+| Separate iPhone test environment | The [device follow-up](docs/handoff/PILOT_DEPLOYED_2026-12-27.md#device-follow-up-recorded-2026-12-29) records one offline opening synchronized once after reconnection. A manual Web Push test appeared on the lock screen. |
+| Scheduled delivery | Scheduling logic is covered by tests. End-to-end timed delivery on a physical device still needs verification. |
+| Hosted application | [Deployment history](docs/RELEASE.md) describes earlier builds. A branch build or demo result does not establish production rollout. |
+
+For the engineering tradeoffs and a reproducible evaluation plan, see the [case study](docs/PORTFOLIO.md).
 
 ## Documentation
+
+- [v1.0.0 release notes](CHANGELOG.md)
 
 - [docs/RELEASE.md](docs/RELEASE.md) — release gates, deployment prerequisites, full check commands.
 - [docs/PILOT.md](docs/PILOT.md) — demo script and device/pilot checklist.
 - [docs/superpowers/plans/2026-11-09-tossit-two-agent-delivery.md](docs/superpowers/plans/2026-11-09-tossit-two-agent-delivery.md) — delivery plan.
 - `docs/handoff/` — per-agent delivery records.
+
+The [isolated device test record](docs/handoff/PILOT_DEPLOYED_2026-12-27.md) documents the earlier test setup. Sample shelf lives and quantities are fictional.
