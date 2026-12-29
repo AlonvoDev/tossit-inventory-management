@@ -73,6 +73,13 @@ try {
   await checked('Hebrew RTL entry screen');
 
   await expect(page.locator('video[loop][playsinline]')).toHaveCount(1);
+  const film = await page.locator('.entry-film').boundingBox();
+  const firstButton = await button(/התחלת סיור מודרך/).boundingBox();
+  const lastButton = await button(/כניסה כמנהל/).boundingBox();
+  baseExpect(film.height, 'film is clearly visible').toBeGreaterThan(350);
+  baseExpect(film.y + film.height, 'film stays above the buttons').toBeLessThan(firstButton.y);
+  baseExpect(lastButton.y + lastButton.height, 'buttons fit the first screen').toBeLessThanOrEqual(844);
+  await checked('entry film leaves the buttons clear');
   await button(/התחלת סיור מודרך/).click();
   await expect(page.locator('video')).toHaveCount(0);
   await button('פתיחת פריט').click();
