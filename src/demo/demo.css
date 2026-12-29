@@ -1,4 +1,7 @@
-.demo-frame { padding-inline: clamp(12px, 4vw, 30px); }
+.demo-frame {
+  --demo-gutter: clamp(12px, 4vw, 30px);
+  padding-inline: var(--demo-gutter);
+}
 .demo-tools, .demo-title, .demo-list-head {
   display: flex;
   align-items: center;
@@ -52,4 +55,25 @@
   .demo-steps { width: 100%; }
   .demo-title h1, .demo-title time { font-size: 1.55rem; }
   .demo-list-head { padding-bottom: 8px; }
+}
+
+/* Fade up from the page colour behind Next, never over the examples or text. */
+.demo-frame .tour-body { isolation: isolate; }
+.demo-frame .tour-controls { position: relative; }
+.demo-frame .tour-controls::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: -120px calc(-1 * var(--demo-gutter)) 0;
+  background:
+    linear-gradient(to top, var(--tossit-bg) 46px, transparent 150px),
+    linear-gradient(to top, var(--tossit-surface-soft) 100px, transparent);
+}
+.demo-frame .tour-controls nav,
+.demo-frame .tour + .shift-note { border-top: 0; }
+@media (min-width: 490px) {
+  .demo-frame .tour-controls::before {
+    mask-image: linear-gradient(to right, transparent, black 16% 84%, transparent);
+  }
 }
