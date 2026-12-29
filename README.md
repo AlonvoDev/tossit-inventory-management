@@ -8,6 +8,14 @@ I built TossIt to turn each recorded opening into a trackable batch. Staff can r
 
 [Open the live demo](https://tossit-portfolio-demo.onrender.com/) and choose **התחלת סיור מודרך** for a five-step walkthrough in Hebrew. Tap the highlighted controls or choose **הבא**. Try changing the discarded amount, then go back and choose **נגמר** to compare the morning totals.
 
+<p align="center">
+  <img width="31%" src="docs/images/evening.png" alt="At 23:00, lemon juice and soy milk are overdue." />
+  <img width="31%" src="docs/images/discard.png" alt="Staff record 75 ml of discarded lemon juice and select the reason." />
+  <img width="31%" src="docs/images/morning.png" alt="At 08:00, the manager sees the unresolved soy milk and 75 ml of waste." />
+</p>
+
+**From one shift to the next.** Two overdue batches at closing. The team discards 75 ml of lemon juice. By morning, the manager can see exactly which batch still needs attention.
+
 The silent [19-second video](src/assets/tossit-shift.mp4) loops only on the entry screens. You can pause it. With reduced motion enabled, a still appears until you press play.
 
 With Node.js 22.13+ and npm installed, run these commands from the repository root.
@@ -172,6 +180,8 @@ in **[docs/RELEASE.md](docs/RELEASE.md)**. The Neon path does not deploy Firebas
 For the engineering tradeoffs and a reproducible evaluation plan, see the [case study](docs/PORTFOLIO.md).
 
 ## Documentation
+
+- [v1.0.0 release notes](CHANGELOG.md)
 
 - [docs/RELEASE.md](docs/RELEASE.md) — release gates, deployment prerequisites, full check commands.
 - [docs/PILOT.md](docs/PILOT.md) — demo script and device/pilot checklist.
