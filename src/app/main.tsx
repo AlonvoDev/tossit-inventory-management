@@ -42,10 +42,45 @@ createRoot(document.getElementById('root')!).render(
 // The single service-worker registration (src/pwa/service-worker.ts, root scope).
 // A waiting update is kept until the user accepts it in PWAPrompt; it never activates on its own.
 if ('serviceWorker' in navigator) {
-  const updateSW = registerSW({
+  registerSW({
     immediate: true,
     onNeedRefresh() {
-      setUpdateAvailable(() => updateSW(true));
+      setUpdateAvailable(async () => {
+        const sw = navigator.serviceWorker;
+        const registration = await sw.getRegistration();
+        const worker = registration?.waiting;
+        if (!worker) {
+          // Another tab may already have activated the update.
+          if (registration?.active && !registration.installing) return window.location.reload();
+          throw new Error('No waiting worker');
+        }
+        await new Promise<void>((resolve, reject) => {
+          function cleanup() {
+            window.clearTimeout(timer);
+            sw.removeEventListener('controllerchange', check);
+            worker.removeEventListener('statechange', check);
+          }
+          function check() {
+            if (sw.controller !== worker && worker.state !== 'activated') return;
+            cleanup();
+            resolve();
+          }
+          const timer = window.setTimeout(() => {
+            cleanup();
+            reject(new Error('Service worker activation timed out'));
+          }, 12000);
+          sw.addEventListener('controllerchange', check);
+          worker.addEventListener('statechange', check);
+          try {
+            worker.postMessage({ type: 'SKIP_WAITING' });
+            check();
+          } catch (error) {
+            cleanup();
+            reject(error);
+          }
+        });
+        window.location.reload();
+      });
     },
     onRegisterError(error: unknown) {
       console.error('Service worker registration failed:', error);
