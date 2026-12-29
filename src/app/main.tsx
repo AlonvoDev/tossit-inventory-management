@@ -48,12 +48,13 @@ if ('serviceWorker' in navigator) {
       setUpdateAvailable(async () => {
         const sw = navigator.serviceWorker;
         const registration = await sw.getRegistration();
-        const worker = registration?.waiting;
-        if (!worker) {
+        const waiting = registration?.waiting;
+        if (!waiting) {
           // Another tab may already have activated the update.
           if (registration?.active && !registration.installing) return window.location.reload();
           throw new Error('No waiting worker');
         }
+        const worker = waiting;
         await new Promise<void>((resolve, reject) => {
           function cleanup() {
             window.clearTimeout(timer);
