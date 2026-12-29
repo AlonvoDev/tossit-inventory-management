@@ -173,7 +173,7 @@ in **[docs/RELEASE.md](docs/RELEASE.md)**. The Neon path does not deploy Firebas
 | Scope | Evidence |
 | --- | --- |
 | Portfolio walkthrough | Chromium at 390 and 1280 px. Synthetic state stays in the tab. Role switches and notification times are simulated. |
-| Separate iPhone test environment | The owner confirmed an offline opening synchronized once after reconnection. A manual Web Push test appeared on the lock screen. |
+| Separate iPhone test environment | The [device follow-up](docs/handoff/PILOT_DEPLOYED_2026-12-27.md#device-follow-up-recorded-2026-12-29) records one offline opening synchronized once after reconnection. A manual Web Push test appeared on the lock screen. |
 | Scheduled delivery | Scheduling logic is covered by tests. End-to-end timed delivery on a physical device still needs verification. |
 | Hosted application | [Deployment history](docs/RELEASE.md) describes earlier builds. A branch build or demo result does not establish production rollout. |
 

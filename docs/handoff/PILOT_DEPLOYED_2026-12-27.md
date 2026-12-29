@@ -2,6 +2,12 @@
 
 Site: https://tossit-iphone-pilot.web.app
 
+## Device follow-up recorded 2026-12-29
+
+The original deployment record below describes the checks completed on December 27. The owner subsequently reported that one offline opening synchronized once after reconnection in the isolated iPhone environment. On December 28 the owner also supplied a lock-screen screenshot showing a manually triggered TossIt test notification. The screenshot is kept out of the repository for privacy.
+
+These observations apply to the earlier device build. Scheduled delivery at 23:00 and 08:00, VoiceOver and an end-to-end Safari pass on the final portfolio revision remain unverified. The public walkthrough simulates the clock and sends no notifications.
+
 ## Scope and artifacts
 
 Alon explicitly approved the pilot-only service account, its two roles, private-key installation in the isolated Neon function, and email/password sign-in on 2026-12-27. The previous automatic approval block is resolved for this named pilot scope. No production deployment or billing activation was included.
@@ -35,13 +41,13 @@ These checks ran against the deployed Firebase/Neon services with synthetic data
 
 The source's earlier code acceptance remains 675 client / 59 server / 49 rules/API tests, 9 browser tests in each flag mode and four passing CI jobs; this deployment added no application code. Physical iPhone, Safari, Home Screen, real keyboard, VoiceOver and staff-shift pilot: **NOT RUN**.
 
-## Ready for Alon's phone
+## Phone setup as of December 27
 
 Three synthetic accounts (admin, bar staff, kitchen staff), 11 catalog products, two editable department morning kits and sample inventory belong only to `pilot-demo-20261227`. Credentials were supplied privately to Alon, never committed here. All example quantities and catalog shelf lives are demo values, not food-safety instructions or the real business catalog.
 
 Three new expired phone examples were prepared after the automated discard test, preserving its audit records instead of reopening closed batches. A fresh example remains for checking that daily discard does not select fresh stock. Use Safari, add to the Home Screen, then follow the device steps in `docs/PILOT.md`: keyboard/decimal entry, inclusive dates, kit selection, airplane mode/cold reopen/reconnect and one replay. Report device/iOS, build and actual results. Do not mark those checks passed from the Chromium viewport.
 
-## Next release gate
+## Release gate as of December 27
 
 The isolated pilot is deployed and authenticated; its physical-device check is the remaining manual gate. Production activation/main merge is still a separate explicit approval after reviewing those results. Keep the production date flag off. Real image recognition and push delivery remain separate unfinished work.
 
