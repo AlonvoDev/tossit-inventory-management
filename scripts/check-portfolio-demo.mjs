@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { chromium, expect as baseExpect } from '@playwright/test';
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.mp4': 'video/mp4' };
 const expect = baseExpect.configure({ timeout: 10_000 });
 
 if (!process.argv[2]) {
@@ -72,6 +72,24 @@ try {
   await expect(button(/כניסה כעובד/)).toBeVisible();
   await checked('Hebrew RTL entry screen');
 
+  await expect(page.locator('video[loop][playsinline]')).toHaveCount(1);
+  await button(/התחלת סיור מודרך/).click();
+  await expect(page.locator('video')).toHaveCount(0);
+  await button('פתיחת פריט').click();
+  await expect(page.getByRole('region', { name: 'תווית פתיחה לדוגמה' })).toBeVisible();
+  await button(/^הבא$/).click();
+  const quantity = page.getByRole('textbox', { name: /כמות שנזרקה/ });
+  await quantity.fill('251');
+  await expect(button(/^הבא$/)).toBeDisabled();
+  await quantity.fill('42');
+  await button('סמן כנזרק').click();
+  await button(/מעבר לסיכום המנהל/).click();
+  await expect(page.getByText('42 מ״ל', { exact: true })).toBeVisible();
+  await checked('interactive cards use the selected waste amount');
+  await button('למסך הראשי').click();
+  await expect(page.locator('video')).toHaveCount(0);
+  await expect(page.getByRole('status')).toHaveText('פג תוקף · 2 לטיפול');
+  await button('איפוס הדמו').click();
   await button(/כניסה כעובד/).click();
   await expect(page.getByRole('heading', { name: 'משמרת ערב' })).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('פג תוקף · 2 לטיפול');

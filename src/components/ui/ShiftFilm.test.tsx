@@ -1,33 +1,38 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { ShiftFilm } from './ShiftFilm';
 
-it('loads the silent walkthrough only on request and releases it on close', async () => {
+afterEach(() => vi.unstubAllGlobals());
+
+it('loops silently inline, with a keyboard accessible pause button', async () => {
   const user = userEvent.setup();
-  render(<ShiftFilm />);
-  const trigger = screen.getByRole('button', { name: /צפייה בהדגמה/ });
-  expect(document.querySelector('video')).toBeNull();
-  await user.click(trigger);
-  const video = screen.getByLabelText(/הדגמה ללא קול/);
-  expect(video).toHaveAttribute('controls');
-  expect(video).toHaveAttribute('playsinline');
+  const { container } = render(<ShiftFilm />);
+  const video = container.querySelector('video')!;
+  expect(video).toHaveProperty('loop', true);
   expect(video).toHaveProperty('muted', true);
-  expect(video).toHaveAttribute('src', expect.stringContaining('.mp4'));
-  await user.keyboard('{Escape}');
-  expect(document.querySelector('video')).toBeNull();
-  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(video).toHaveAttribute('autoplay');
+  expect(video).toHaveAttribute('playsinline');
+  expect(video).not.toHaveAttribute('controls');
+  video.pause = vi.fn();
+  fireEvent.playing(video);
+  await user.click(screen.getByRole('button', { name: 'עצירת סרטון הרקע' }));
+  expect(video.pause).toHaveBeenCalledOnce();
+  fireEvent.pause(video);
+  expect(screen.getByRole('button', { name: 'הפעלת סרטון הרקע' })).toBeVisible();
 });
 
-it('keeps a text summary visible on playback failure and lets the viewer retry', async () => {
-  const user = userEvent.setup();
-  render(<ShiftFilm />);
-  await user.click(screen.getByRole('button', { name: /צפייה בהדגמה/ }));
-  fireEvent.error(screen.getByLabelText(/הדגמה ללא קול/));
-  expect(screen.getByRole('alert')).toHaveTextContent('הסרטון לא נטען');
-  expect(screen.getByText(/75 מ״ל מיץ לימון/)).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'ניסיון נוסף' }));
-  expect(screen.getByLabelText(/הדגמה ללא קול/)).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'סגירה' }));
-  expect(document.querySelector('video')).toBeNull();
+it('keeps a still until a request when reduced motion is preferred', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const { container } = render(<ShiftFilm />);
+  const video = container.querySelector('video')!;
+  expect(video).toHaveAttribute('preload', 'none');
+  expect(video).not.toHaveAttribute('autoplay');
+  video.play = vi.fn().mockResolvedValue(undefined);
+  await userEvent.click(screen.getByRole('button', { name: 'הפעלת סרטון הרקע' }));
+  expect(video.play).toHaveBeenCalledOnce();
+  expect(video).toHaveAttribute('src', expect.stringContaining('.mp4'));
+  fireEvent.error(video);
+  expect(container.querySelector('img')).toHaveAttribute('alt', '');
+  expect(screen.queryByRole('button')).toBeNull();
 });

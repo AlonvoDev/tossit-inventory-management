@@ -1,43 +1,35 @@
-import { useState } from 'react';
-import { Button, Dialog, DialogTitle } from '@mui/material';
-import PlayCircleOutline from '@mui/icons-material/PlayCircleOutline';
+import { useEffect, useRef, useState } from 'react';
+import { IconButton, useMediaQuery } from '@mui/material';
+import Pause from '@mui/icons-material/Pause';
+import PlayArrow from '@mui/icons-material/PlayArrow';
 import film from '../../assets/tossit-shift.mp4';
+import still from '../../assets/tossit-still.webp';
 import './shiftFilm.css';
 
+/** Decorative background only. All instructions are also available in the interactive guide. */
 export function ShiftFilm() {
-  const [open, setOpen] = useState(false);
+  const reduce = useMediaQuery('(prefers-reduced-motion: reduce)', { noSsr: true });
+  const video = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (reduce && video.current && !video.current.paused) video.current.pause();
+  }, [reduce]);
 
-  function play() {
-    setFailed(false);
-    setOpen(true);
+  function toggle() {
+    const player = video.current;
+    if (!player) return;
+    if (playing) player.pause();
+    else void player.play().catch(() => setPlaying(false));
   }
-
-  return <>
-    <Button className="film-trigger" type="button" aria-haspopup="dialog"
-      startIcon={<PlayCircleOutline />} onClick={play}>
-      צפייה בהדגמה · 19 שניות
-    </Button>
-    <Dialog open={open} onClose={() => setOpen(false)} dir="rtl"
-      aria-labelledby="film-title" aria-describedby="film-summary"
-      maxWidth={false} slotProps={{ paper: { className: 'film-panel' } }}>
-      <div className="film-heading">
-        <DialogTitle id="film-title" sx={{ p: 0, fontSize: '1.1rem', fontWeight: 700 }}>
-          מעקב תוקף בין משמרות
-        </DialogTitle>
-        <Button onClick={() => setOpen(false)}>סגירה</Button>
-      </div>
-      <p id="film-summary" className={failed ? 'film-fallback' : 'film-transcript'}>
-        בבר יש שני פריטים שפג תוקפם. העובד רושם שנזרקו 75 מ״ל מיץ לימון.
-        בבוקר המנהל רואה שרק חלב הסויה עדיין מחכה לטיפול.
-      </p>
-      {failed ? <div className="film-fallback">
-        <div role="alert">הסרטון לא נטען. בדקו את החיבור ונסו שוב.</div>
-        <Button onClick={play}>ניסיון נוסף</Button>
-      </div> : open && (
-        <video src={film} aria-label="הדגמה ללא קול עם כתוביות בעברית" dir="ltr"
-          controls autoPlay muted playsInline onError={() => setFailed(true)} />
-      )}
-    </Dialog>
-  </>;
+  return <div className="entry-film">
+    {failed ? <img alt="" src={still} /> :
+      <video ref={video} poster={still} aria-hidden="true" tabIndex={-1}
+        src={film} preload="none" autoPlay={!reduce} muted loop playsInline
+        onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => setFailed(true)} />}
+    {!failed && <IconButton className="film-control" type="button" onClick={toggle}
+      aria-label={playing ? 'עצירת סרטון הרקע' : 'הפעלת סרטון הרקע'}>
+      {playing ? <Pause /> : <PlayArrow />}
+    </IconButton>}
+  </div>;
 }

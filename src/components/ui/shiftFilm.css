@@ -1,38 +1,83 @@
-.shift-intro .film-trigger.MuiButton-root {
-  font-size: 1rem;
-  min-height: 44px;
-  padding-inline: 4px;
-  justify-self: start;
-}
-.film-panel.MuiDialog-paper {
-  width: min(420px, calc(100vw - 24px));
-  max-height: calc(100vh - 24px);
-  max-height: calc(100dvh - 24px);
-  margin: 12px;
-}
-.film-heading {
-  display: flex;
+.shift-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  padding: 4px 14px 4px 6px;
-  gap: 6px;
+  gap: clamp(32px, 7vw, 96px);
+  padding-block: clamp(20px, 5vh, 56px);
 }
-.film-panel video {
-  width: 100%;
-  aspect-ratio: 9 / 16;
-  max-height: calc(100vh - 84px);
-  max-height: calc(100dvh - 84px);
-  min-height: 0;
-  object-fit: contain;
-  background: #111418;
-  display: block;
-}
-.film-transcript {
-  position: absolute;
-  width: 1px;
-  height: 1px;
+.entry-film {
+  position: relative;
+  isolation: isolate;
+  grid-column: 2;
+  grid-row: 1;
   overflow: hidden;
-  clip-path: inset(50%);
-  margin: 0;
+  border-radius: 12px;
+  height: clamp(480px, 70svh, 720px);
+  background: #e9e9df;
 }
-.film-fallback { margin: 8px 16px 16px; }
+.entry-film :is(video,img) {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 100%;
+  width: auto;
+  max-width: none;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent, black 11% 89%, transparent);
+}
+.entry-film .film-control.MuiIconButton-root {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  color: white;
+  background: #163c33;
+  width: 44px;
+  height: 44px;
+}
+.entry-film .film-control.MuiIconButton-root:hover { background: #0f3028; }
+.entry-film .film-control:focus-visible { outline: 3px solid #086e52; outline-offset: 3px; }
+.shift-entry .shift-intro { grid-area: 1 / 1; min-width: 0; }
+.shift-entry .tour-link.MuiButton-root {
+  padding-inline: 4px;
+  gap: 8px;
+  margin-block: 4px 12px;
+  font-weight: 700;
+  min-height: 44px;
+}
+@media (max-width: 740px) {
+  .shift-entry {
+    display: flex;
+    flex-direction: column;
+    max-width: 440px;
+    margin: auto;
+    gap: 0;
+    padding: 0;
+  }
+  .entry-film {
+    width: 100%;
+    height: clamp(155px, 29svh, 284px);
+    border-radius: 0 0 10px 10px;
+  }
+  .entry-film :is(video,img) {
+    width: min(93%, 370px);
+    height: auto;
+    top: 0;
+    transform: translate(-50%, -10%);
+    mask-image: linear-gradient(90deg, transparent, black 10% 90%, transparent);
+  }
+  .entry-film::after {
+    content: '';
+    position: absolute;
+    inset: 54% 0 0;
+    background: linear-gradient(transparent, var(--tossit-bg));
+    pointer-events: none;
+  }
+  .entry-film .film-control.MuiIconButton-root { top: 8px; bottom: auto; z-index: 1; }
+  .shift-entry .shift-intro { width: 100%; margin-top: 4px; }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  .shift-entry { display: grid; grid-template-columns: 1fr 40%; gap: 22px; max-width: none; padding-top: 14px; }
+  .entry-film { height: 310px; border-radius: 10px; }
+  .entry-film :is(video,img) { top: 0; height: 100%; width: auto; transform: translateX(-50%); }
+  .entry-film::after { display: none; }
+}

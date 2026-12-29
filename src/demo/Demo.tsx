@@ -2,40 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from '@mui/material';
 import ArrowBack from '@mui/icons-material/ArrowBack';
 import Add from '@mui/icons-material/Add';
-import { ShiftFilm } from '../components/ui/ShiftFilm';
+import { ShiftEntry } from '../features/tour/ShiftEntry';
 import { ShiftHeader } from '../components/ui/ShiftBrand';
 import { AccessibilityMenu } from '../features/appearance/AccessibilityMenu';
 import './demo.css';
 import { InventoryItemCard } from '../components/inventory/InventoryItemCard';
 import { ItemActionModal, type ItemActionConfirm } from '../components/ui/ItemActionModal';
-import { displayStatus, formatDateTime, formatQuantity, relativeExpiry, STATUS_LABEL } from '../features/presentation/inventoryDisplay';
+import { displayStatus, formatDateTime, formatQuantity, relativeExpiry } from '../features/presentation/inventoryDisplay';
 import { parseAmount } from '../features/inventory/openItem';
 import { add, products, resolve, snapshot, start, stages, type Role } from './scenario';
-
-function OpeningLabel() {
-  const { pending, now, stage } = snapshot(start('staff'));
-  const item = pending[0];
-  if (!item) return null;
-  const expiry = item.expiryTime.toMillis();
-  return <section className="batch-label" aria-label="תווית פתיחה לדוגמה">
-    <div className="batch-line batch-band">
-      <span>בר · תווית פתיחה</span>
-      <span>בדיקת <bdi dir="ltr">{stage.time}</bdi></span>
-    </div>
-    <div className="batch-line batch-name">
-      <h2>{item.name}</h2>
-      <span>{formatQuantity(item.ml, 'ml')}</span>
-    </div>
-    <dl>
-      <div><dt>נפתח</dt><dd dir="ltr">{formatDateTime(item.opened)}</dd></div>
-      <div><dt>תוקף</dt><dd dir="ltr">{formatDateTime(expiry)}</dd></div>
-    </dl>
-    <div className="batch-line batch-expiry">
-      <strong>{STATUS_LABEL[displayStatus(item, now)]}</strong>
-      <span>{relativeExpiry(expiry, now)}</span>
-    </div>
-  </section>;
-}
 
 export function Demo() {
   const [role, choose] = useState<Role | null>(null);
@@ -46,18 +21,14 @@ export function Demo() {
         <AccessibilityMenu />
       </div>
     </ShiftHeader>
-    {role ? <Shift role={role} /> : <div className="demo-cover shift-intro">
-      <div>
-        <h1>מה נשאר פתוח בסוף המשמרת?</h1>
-        <p>רשמו כמה מיץ לימון נזרק בסגירה. בבוקר המנהל יראה מה עדיין מחכה לטיפול.</p>
-      </div>
-      <OpeningLabel />
-      <div className="demo-choices">
-        <Button variant="contained" onClick={() => choose('staff')}>כניסה כעובד · משמרת ערב <ArrowBack /></Button>
-        <Button variant="outlined" onClick={() => choose('manager')}>כניסה כמנהל · סיכום בוקר <ArrowBack /></Button>
-        <ShiftFilm />
-      </div>
-    </div>}
+    {role ? <Shift role={role} /> : (
+      <ShiftEntry onStart={() => choose('staff')} demo>
+        <div className="demo-choices">
+          <Button variant="outlined" onClick={() => choose('staff')}>כניסה כעובד · משמרת ערב <ArrowBack /></Button>
+          <Button variant="outlined" onClick={() => choose('manager')}>כניסה כמנהל · סיכום בוקר <ArrowBack /></Button>
+        </div>
+      </ShiftEntry>
+    )}
     <small className="shift-note">נתוני הדגמה בלבד · לא נשלחות התראות אמיתיות</small>
   </main>;
 }

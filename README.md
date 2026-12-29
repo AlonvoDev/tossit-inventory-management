@@ -6,7 +6,9 @@ I built TossIt to turn each recorded opening into a trackable batch. Staff can r
 
 ## Try a shift in under a minute
 
-Watch the [19-second shift walkthrough](src/assets/tossit-shift.mp4) with Hebrew captions, or try it yourself. The sign-in page and demo load the silent video only when you open it.
+[Open the live demo](https://tossit-portfolio-demo.onrender.com/) and choose **התחלת סיור מודרך** for a five-step walkthrough in Hebrew. Tap the highlighted controls or choose **הבא**. Try changing the discarded amount, then go back and choose **נגמר** to compare the morning totals.
+
+The silent [19-second video](src/assets/tossit-shift.mp4) loops only on the entry screens. You can pause it. With reduced motion enabled, a still appears until you press play.
 
 With Node.js 22.13+ and npm installed, run these commands from the repository root.
 

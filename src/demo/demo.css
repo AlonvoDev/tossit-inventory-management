@@ -8,7 +8,7 @@
 }
 .demo-tools { color: var(--tossit-text-muted); font-weight: 600; }
 .demo-choices, .demo-steps { display: grid; gap: 10px; }
-.demo-choices button:not(.film-trigger), .demo-steps button { justify-content: space-between; padding-inline: 18px; }
+.demo-choices button, .demo-steps button { justify-content: space-between; padding-inline: 18px; }
 .demo-shift {
   display: grid;
   grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr);
@@ -52,59 +52,4 @@
   .demo-steps { width: 100%; }
   .demo-title h1, .demo-title time { font-size: 1.55rem; }
   .demo-list-head { padding-bottom: 8px; }
-}
-
-.demo-cover {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-content: center;
-  column-gap: clamp(38px, 8vw, 104px);
-  padding-block: clamp(44px, 9vh, 104px);
-}
-.batch-label {
-  grid-area: 1 / 2 / 3 / 3;
-  align-self: center;
-  color: #182923;
-  background: #f9f7ec;
-  border: 1px solid #cecfc2;
-  border-radius: 4px;
-  overflow: hidden;
-  font-variant-numeric: tabular-nums;
-  --inset: clamp(16px, 2vw, 26px);
-}
-.batch-line {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-  padding-inline: var(--inset);
-  font-weight: 700;
-}
-.batch-band {
-  background: #114b3e;
-  color: white;
-  padding-block: 9px;
-  font-size: .95rem;
-}
-.batch-name { padding-block: 16px; font-size: 1.25rem; }
-.batch-name h2 { margin: 0; font-size: clamp(1.85rem, 3vw, 2.5rem); line-height: 1.15; letter-spacing: -.03em; }
-.batch-label dl {
-  margin: 0 var(--inset);
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  padding-block: 12px;
-  border-top: 1px solid #9ca79c;
-  border-bottom: 1px dashed #9ca79c;
-}
-.batch-label dl div + div { border-inline-start: 1px solid #9ca79c; padding-inline-start: 14px; }
-.batch-label dt { font-size: .92rem; color: #495f54; font-weight: 600; }
-.batch-label dd { margin: 0; text-align: right; font-size: clamp(1rem, 1.8vw, 1.32rem); font-weight: 700; }
-.batch-expiry { padding-block: 16px; align-items: center; color: #a53120; font-size: 1.08rem; }
-.batch-expiry strong { border: 2px solid; padding: 0 9px 2px; transform: rotate(-3deg); font-weight: 800; }
-@media (max-width: 740px) {
-  .demo-cover { grid-template-columns: minmax(0, 1fr); padding-block: clamp(20px, 4vh, 34px) 12px; max-width: 440px; margin: auto; }
-  .batch-label { grid-area: auto; margin-bottom: 24px; }
-  .batch-name, .batch-expiry { padding-block: 12px; }
-  .batch-label dl { padding-block: 8px; }
 }

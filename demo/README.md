@@ -2,6 +2,8 @@
 
 Run `npm ci`, `npm run build:demo`, then `npm run preview:demo`. Serve only `demo/dist/` on a separate static origin. No environment file or authentication is needed.
 
+Choose **התחלת סיור מודרך** for the interactive introduction or go directly to either role. The guide uses separate sample data. Finishing it starts a fresh staff session. Exit returns to role selection. No video is mounted during the guide or a shift.
+
 1. Enter as staff. At 23:00 two bar batches are overdue.
 2. Mark the lemon juice as discarded and enter 75 ml from the 250 ml batch. Advance to 23:20. Only the unresolved soy milk remains in the reminder.
 3. Jump to the manager's 08:00 view. Check that only soy milk remains overdue and that the discarded volume is 75 ml. Reset to compare with direct manager entry.
