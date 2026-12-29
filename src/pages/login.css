@@ -16,6 +16,3 @@
 .login-help a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 .login-page .shift-intro > p { margin-block: 12px 0; }
 .login-page .shift-intro .tour-link { margin-block: 0 8px; }
-@media (max-width: 740px) {
-  .login-page .entry-film { height: clamp(112px, 20svh, 180px); }
-}

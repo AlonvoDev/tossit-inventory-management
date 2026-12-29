@@ -36,7 +36,7 @@ export const PWAPrompt: React.FC = () => {
     setUpdating(true);
     setError(null);
     try {
-      await applyUpdate();
+      if (!await applyUpdate()) setAvailable(false);
     } catch (err) {
       console.error('Applying update failed:', err);
       setError('העדכון נכשל. נסה שוב או סגור ופתח את האפליקציה.');
@@ -46,7 +46,7 @@ export const PWAPrompt: React.FC = () => {
 
   return (
     <>
-      <Dialog open={available && dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth dir="rtl">
+      <Dialog open={available && dialogOpen} onClose={() => { if (!updating) setDialogOpen(false); }} maxWidth="sm" fullWidth dir="rtl">
         <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           <UpdateIcon sx={{ color: tokens.colors.primary }} />
           גרסה חדשה זמינה
@@ -74,7 +74,9 @@ export const PWAPrompt: React.FC = () => {
         </DialogActions>
       </Dialog>
 
+      <div style={{ height: available && !dialogOpen ? 'calc(90px + env(safe-area-inset-bottom, 0px))' : 0 }} />
       <Snackbar
+        sx={{ mb: 'env(safe-area-inset-bottom, 0px)' }}
         open={available && !dialogOpen}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
